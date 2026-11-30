@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import math
+import secrets
 from typing import Any
 
 import asyncpg
@@ -14,13 +15,15 @@ from starlette.responses import JSONResponse
 
 from memory_base.core import db
 from memory_base.core.config import db_url
-from memory_base.core.schema import RO_PASSWORD, ensure_schema_once
+from memory_base.core.schema import ensure_schema_once
 from memory_base.serve.common import rest_client
 from memory_base.serve.common.http import error, json_body
 
 MAX_ROWS = 200
 REPLY_CHAR_LIMIT = 50_000
 DEADLINE_SECONDS = 6
+# Lives only in this process; each SQL call sets it on the role before logging in.
+RO_PASSWORD = secrets.token_urlsafe(32)
 
 
 def _cell(value: Any) -> Any:
@@ -61,6 +64,11 @@ def build_reply(columns: list[str], rows: list[Any]) -> dict[str, Any]:
 async def _fetch(sql: str) -> dict[str, Any]:
     async with db.acquire() as owner:
         await ensure_schema_once(owner)
+        await owner.execute(
+            await owner.fetchval(
+                "SELECT format('ALTER ROLE memory_ro PASSWORD %L', $1::text)", RO_PASSWORD
+            )
+        )
     conn = await asyncpg.connect(db_url(), user="memory_ro", password=RO_PASSWORD)
     try:
         async with conn.transaction(readonly=True):
@@ -110,7 +118,7 @@ async def query_sql(sql: str, ctx: Context | None = None) -> dict[str, Any]:
     Not author-scoped: it reads every author's notes and session records, secrets in
     transcripts included.
 
-    Schema `memory`, readable tables:
+    Readable tables, in schema `memory` and reachable without the `memory.` prefix:
     - memory_chunks: notes are `source_type = 'agent_note'`; `content_raw` holds the text;
       `chunk_kind`; `metadata` jsonb holds `tags`, `author`, `shared` and lineage;
       `namespace`; `archived_at`; `ts_last_active` and `occurred_at` are epoch seconds.

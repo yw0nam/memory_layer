@@ -17,9 +17,6 @@ class RecordingConnection:
         assert args == ()
         self.queries.append(query)
 
-    async def fetchval(self, query, *args):
-        return "ALTER ROLE memory_ro PASSWORD 'quoted'"
-
 
 def _table_body(sql, table):
     body = sql.split(f'CREATE TABLE IF NOT EXISTS "scratch_schema".{table} (', 1)[1]

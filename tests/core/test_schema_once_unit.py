@@ -18,9 +18,6 @@ class FakeConnection:
     async def execute(self, query, *args):
         self.calls += 1
 
-    async def fetchval(self, query, *args):
-        return "ALTER ROLE memory_ro PASSWORD 'quoted'"
-
 
 @pytest.fixture(autouse=True)
 def _reset_once_state(monkeypatch):
