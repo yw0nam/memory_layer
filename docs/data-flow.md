@@ -133,20 +133,16 @@ different one with 409; deleting the row releases the key.
                                                ▼
                 RRF   Σ w/(60 + rank)   w: vec 1.0 · fts 0.2 · rec 0.25
                         ▼
-                top 20 by fused score (top 40 when budget_tokens is set)
+                top 20 by fused score
                         ▼
                 🎯 rerank (vLLM)
                         ▼
                 top 10 · min_score floor (default 0.25, rerank scale only)
-                  │ skipped when budget_tokens is set
                         ▼
-                budget_tokens set: hits in rerank order until the estimate
-                (chars / 4 of text) would exceed the budget
-                        ▼
-                    hits[]
+                    hits[]  (headers)
 ```
 
-A note hit carries the row's `id`, `kind`, and
+A note hit is a header: the row's `id`, `title`, `kind`, and
 `tags`, plus `supersedes` for a note that replaced one and `shared: true` on a shared
 note. Omitted, `author` returns the caller's default read scope — the calling author's own
 notes plus the shared notes; `all` searches every author; a list of slugs returns
@@ -154,14 +150,14 @@ exactly those authors' notes, so a caller reads another agent's notes only by na
 The MCP tools take the same list, e.g. `author=["natsume", "claude-code"]`. `GET /notes` takes the `kind`, `tags`, and `namespace` filters. `date` is
 the note's `occurred_at` when recorded, else `ts_last_active`. `since`/`until` bound the
 same event time, `COALESCE(occurred_at, ts_last_active)`, so an episode is found by the
-day it happened; recency voting and decay read `ts_last_active` alone. Hits carry their stored text whole; each note is
-bounded at write time instead, at ≤1750 chars. `score` is the rerank score, falling back to the
+day it happened; recency voting and decay read `ts_last_active` alone. A note's `title` is its first non-empty line, whitespace collapsed, cut at the last space
+within 160 chars and ended with `…`. Hits carry no note text: `GET /notes/read` (the MCP tool
+`read_notes`) returns the full text of 1 to 5 notes by id, whatever their author or
+namespace, archived notes included with their lineage; each note is bounded at write time, at
+≤1750 chars. `GET /notes` rows are headers too. `score` is the rerank score, falling back to the
 fused RRF score. Hits below the min_score floor (default 0.25, request-adjustable, 0 disables)
 are dropped after reranking. Age enters ranking only as the recency voter in the fusion, so an
-old row with a strong vector or BM25 rank reaches the reranker. `budget_tokens` (1–32000)
-replaces the count and the floor: every fused candidate is reranked, and hits come back in
-rerank order until the running estimate of the returned text (`max(1, chars // 4)` per hit) would exceed the budget, so a multi-fact question gets every
-relevant note that fits rather than ten. `include_archived` surfaces
+old row with a strong vector or BM25 rank reaches the reranker. `include_archived` surfaces
 archived rows; `/search` hits mark archived rows `"archived": true` since an archived note may have been superseded by
 a newer one.
 
@@ -174,7 +170,7 @@ The read path writes nothing to the database.
 
 - **Notes lane.** The hybrid search of `/search` for the query, visible to the caller's
   default read scope (own and shared notes), reranked, kept at or above `notes.min_score`
-  (default 0.5), and cut to `notes.top_k` (default 3). Hits have the `/search` shape.
+  (default 0.5), and cut to `notes.top_k` (default 3). Hits have the `/search` shape: headers, no note text.
 - **Decisions lane**, only when `scope` is given. The caller's newest 200 active decisions
   of that scope are the candidates; superseded and retired ones never are. With no
   candidates the lane makes no rerank call. Each candidate is reranked as its `D-N` number
@@ -183,7 +179,8 @@ The read path writes nothing to the database.
   `decisions.top_k` (default 2).
 
 The two lists are scored separately and never merged. The response is
-`{"notes": [...], "decisions": [{number, title, decided_on, decision, why, links, score}], "errors": [...]}`.
+`{"notes": [...], "decisions": [{number, title, decided_on, score}], "errors": [...]}`; the decision
+text is read with `get_decision`.
 A lane that fails is named in `errors` and the other lane still answers; when every lane
 fails the response is a 503. Without `scope` the decisions list is empty.
 
@@ -201,7 +198,7 @@ previous assistant text (Stop tail file, else transcript) + prompt
    ▼
  drop the keys this session was already shown
    ▼
- decisions[:3] (titles) → notes[:3] → one <memory-recall> fence of at most 4000 chars
+ decisions[:3] (titles) → notes[:3] (titles) → one <memory-recall> fence of at most 2000 chars
    ▼
  stdout hookSpecificOutput.additionalContext
  session shown set += keys shown · recall.log += one line
@@ -223,10 +220,11 @@ previous assistant text (Stop tail file, else transcript) + prompt
   so the next-ranked ones take their place. SessionStart clears the set and the tail file on `clear`
   and `compact`.
 - **Render.** The decisions are one block of titles only: a header line saying to read one with
-  `get_decision`, then `D-<number> <title> (<decided_on>)` per decision, with no decision text. A
-  note block is its id, date, tags and text.
-  Entries are whole and in order; the first one that does not fit ends the list, and the fence
-  counts its own header and footer.
+  `get_decision`, then `D-<number> <title> (<decided_on>)` per decision, with no decision text. The
+  notes are one block: a header line saying to read one with `read_notes`, then one line per note,
+  `Note <id> <title> (<date>; tags: <tags>)`, with no note text. The decisions block comes whole
+  or not at all; note lines are whole and in order, the first one that does not fit ends the
+  list, and the block shows only with at least one line. The fence counts its own header and footer.
 
 ## Decision lane (`/decisions`)
 
@@ -278,8 +276,7 @@ unexpired messages newest-first (created_at DESC, id DESC) with `namespace`, `pu
 substring of the normalized subject, so a full subject in any spelling variant still finds
 its snapshot chain — and a `limit` (default 50, max 100). Rows are headers (id,
 namespace, purpose, scope, subject, status, author, created_at, expires_at);
-`include_content=true` adds `content`, and a claim returns the content of the message it
-takes. No query, no embedding call, no access to
+a claim returns the content of the message it takes. No query, no embedding call, no access to
 `memory_chunks`.
 
 Delivery is at-most-once. `POST /messages/{id}/claim` is a single conditional UPDATE

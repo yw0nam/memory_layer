@@ -18,12 +18,13 @@ never embedded, listed while pending and consumed by claiming instead of search.
 └───────┬──────────────────────────────────────────────────────────────────────┘
         │ MCP  (stdio | streamable HTTP :8765)
         ▼
-   ┌─────────────┐  16 tools: search_memory / save_memory / list_notes /
-   │ mcp_server  │            archive_notes / delete_notes / send_message /
-   └──────┬──────┘            list_messages / claim_message / cancel_message /
-          │ HTTP              record_decision / retire_decision / list_decisions /
-          │                   get_decision / list_sessions / read_session /
-          │                   search_transcript   (thin proxy, no logic)
+   ┌─────────────┐  17 tools: search_memory / save_memory / list_notes /
+   │ mcp_server  │            read_notes / archive_notes / delete_notes /
+   └──────┬──────┘            send_message / list_messages / claim_message /
+          │ HTTP              cancel_message / record_decision / retire_decision /
+          │                   list_decisions / get_decision / list_sessions /
+          │                   read_session / search_transcript
+          │                   (thin proxy, no logic)
           ▼
    ╔═══════════════════════════════════════════════════════════╗
    ║              REST API  :8010   (the only backend)         ║
@@ -59,10 +60,11 @@ read path, the archive lifecycle, and the storage schema — is documented in
 |---|---|---|
 | `GET` | `/health` | liveness — `200 {status}` whenever the process serves HTTP; reaches nothing outside it, and backs the container healthcheck |
 | `GET` | `/health/services` | dependency health — `{status, checks:{db, embedding, rerank}}`; `503` when any of them is down |
-| `POST` | `/search` | hybrid note search — `query`, `top_k`, `min_score`, `budget_tokens`, `kind`, `tags`, `author`, `namespaces`, `since`/`until`, `include_archived`; without `budget_tokens` the reranked results are capped at 10 before `top_k` applies; `author` omitted returns the calling author's own and shared notes, `all` every author's, a list of slugs exactly those authors' |
+| `POST` | `/search` | hybrid note search — `query`, `top_k`, `min_score`, `kind`, `tags`, `author`, `namespaces`, `since`/`until`, `include_archived`; the reranked results are capped at 10 before `top_k` applies; hits are headers (no note text); `author` omitted returns the calling author's own and shared notes, `all` every author's, a list of slugs exactly those authors' |
 | `POST` | `/save_memory` | store a distilled note, attributed to the `X-Author` header — `content`, the required `tags`, the required `kind` (`personal` or `work`, a label for search and listing), the optional `shared` (a note every author's default read scope returns; set at creation only), the optional id of a prior note to archive (400 when the save would leave no active note), and an optional `occurred_at` (ISO 8601, the event's date, stored beside the save time); refused with 409 when a near-identical active note in the caller's default scope exists unless `supersedes` names it or `allow_similar` is set, and before embedding when the content or a tag carries a credential (the error names the credential type only) |
-| `GET` | `/notes` | list agent notes newest-first without a query or embedding call — repeated `tags` and `namespace` params, `kind` (`personal` or `work`), repeated `author` (omitted: the caller's own and shared notes; `all`: every author; slugs: exactly those authors), `since`/`until`, `include_archived`, `limit` (default 50, max 200) |
-| `POST` | `/recall` | notes and the caller's active decisions for one query, scored separately — `query` (at most 4000 chars), optional `scope` (`repo:<origin>`; without it no decisions are scored), and `notes` / `decisions` objects each with `top_k` (at most 5; defaults 3 and 2) and `min_score` (defaults 0.5 and 0.5); the notes are `/search` hits, the decisions carry their number, text, and `score`; a failing lane is named in `errors` and the other still answers, both failing is `503` |
+| `GET` | `/notes` | list agent note headers (`title`, no text) newest-first without a query or embedding call — repeated `tags` and `namespace` params, `kind` (`personal` or `work`), repeated `author` (omitted: the caller's own and shared notes; `all`: every author; slugs: exactly those authors), `since`/`until`, `include_archived`, `limit` (default 50, max 200) |
+| `GET` | `/notes/read` | the full text of 1 to 5 agent notes — repeated `id`; each row is a `/notes` row plus `text`, in request order; any author and namespace, archived notes included; `400` for 0 or more than 5 ids, `404` naming the ids that are not agent notes |
+| `POST` | `/recall` | notes and the caller's active decisions for one query, scored separately — `query` (at most 4000 chars), optional `scope` (`repo:<origin>`; without it no decisions are scored), and `notes` / `decisions` objects each with `top_k` (at most 5; defaults 3 and 2) and `min_score` (defaults 0.5 and 0.5); the notes are `/search` hits, the decisions are headers carrying `number`, `title`, `decided_on`, and `score`; a failing lane is named in `errors` and the other still answers, both failing is `503` |
 | `POST` | `/session_events` | store a batch of Claude Code transcript events, attributed to the `X-Author` header — `events` (1 to 500 objects, the request body at most 2,000,000 bytes); each event has `id` (UUID), `session_id`, `role` (`user`, `assistant`, `tool_call`, or `tool_result`), `content` (at most 64,000 chars), optional `tool_name` and `tool_use_id`, `event_at` (ISO 8601), optional `repo`, and the required `host` and `cwd`; `200 {stored, known, conflicts}`, where an id the caller already stored with the same payload is `known` and one stored with another payload is listed in `conflicts`; each author stores its own copy of an id; a body with `author` is a 400 |
 | `GET` | `/sessions` | the caller's sessions newest first by their last event — `repo`, `since`, `until`, `limit` (default 20, max 100); rows hold `session_id`, `repo`, `host`, `cwd`, `started_at`, `last_at`, `events`, and `title` (the first user message that does not open with a tag such as `<command-name>`, at most 120 chars) |
 | `GET` | `/sessions/{session_id}` | one of the caller's sessions in seq order — `from_seq` (default 1), `limit` (default 50, max 200), `role`, and `contains` (a case-insensitive substring of at least 2 chars, which returns each match with its neighbour on either side, the matches marked `match: true`); rows hold `seq`, `role`, `tool_name`, `event_at`, and `content`; a page also stops before 200,000 characters of content (it always holds one event), and `next_from_seq` names the seq to continue from while events remain, else null; `404` when the caller has no such session |
@@ -72,13 +74,13 @@ read path, the archive lifecycle, and the storage schema — is documented in
 | `GET` | `/decisions` | the caller's decisions in a scope, newest number first — `scope`, `status` (`active`, the default, or `all`), `limit` (default 200, max 200); rows hold `number`, `title`, `decided_on`, `status` |
 | `GET` | `/decisions/{number}` | one of the caller's decisions in full — `scope`; with `supersedes`, `superseded_by`, and `retired_reason`; `404` when the caller has no such number in the scope |
 | `POST` | `/messages` | send an addressed message (status `info`, no scope) or, with a `scope` (`repo:<origin>` or `project:<organization>/<project>`), a handoff snapshot (status `in_progress`\|`blocked`\|`completed`) — subject, result, optional `next`/`verification`/`refs`, optional `idempotency_key` and `expires_at`; attributed to the `X-Author` header; rendered to canonical Markdown, rejected past 16 KiB; an identical replay returns 200 |
-| `GET` | `/messages` | pending, unexpired messages newest-first without a query or embedding call — repeated `namespace`, `purpose`, `scope`, `subject` (case-insensitive substring of the normalized subject), `include_content` (default false: headers only), `limit` (default 50, max 100) |
+| `GET` | `/messages` | pending, unexpired messages newest-first without a query or embedding call — repeated `namespace`, `purpose`, `scope`, `subject` (case-insensitive substring of the normalized subject), `limit` (default 50, max 100) |
 | `POST` | `/messages/{id}/claim` | claim a pending message at most once — the loser of a race gets 409; a stale superseded or expired id gets 409, an unknown id a 404 |
 | `DELETE` | `/messages/{id}` | cancel a pending message |
 | `POST` | `/namespaces` | register a namespace — `name` (`^[a-z0-9_-]{1,64}$`) |
 | `GET` | `/namespaces` | list the registered namespaces |
 | `DELETE` | `/namespaces/{name}` | unregister a namespace with no notes or messages; the reserved `default` namespace cannot be deleted |
-| `POST` | `/admin/notes/delete` | preview, or delete with `confirm`; an id that is not an agent note makes the whole call a 400 that lists them as `missing` |
+| `POST` | `/admin/notes/delete` | preview (`rows` of `id`, `title`, `date`, `archived`), or delete with `confirm`; an id that is not an agent note makes the whole call a 400 that lists them as `missing` |
 | `POST` | `/admin/archive` | preview the agent notes named by `ids` (`notes_to_archive`), then archive them with `confirm`, stamping the header author on every row archived; a body without `ids`, or an id that is not an active note, is a 400 (the id case lists them as `missing`) |
 | `DELETE` | `/admin/sessions/{session_id}` | delete the caller's rows of one session; returns `{deleted}` |
 | `POST` | `/admin/messages/purge` | preview claimed, cancelled, superseded, and expired messages (`messages_to_delete`), then delete them with `confirm` (`deleted`); deletion is permanent and releases their idempotency keys |
@@ -89,7 +91,7 @@ The `/admin/*` routes are maintenance routes; any valid key may call them.
 `ts_last_active` when none is recorded: a bare date covers that whole day, and naive values
 are read as UTC.
 
-A search hit carries the stored row's `id` (the note id `supersedes` takes), `kind`, and
+A search hit is a header: the stored row's `id` (the note id `supersedes` takes), `title`, `kind`, and
 `tags`, and `shared: true` when the note is shared; a note saved with `supersedes` carries the archived note's id as `supersedes`,
 in hits and in `GET /notes` rows; a supersede save whose content matches an active note
 archives the target without recording a pointer on the active note. The archived note
@@ -104,17 +106,17 @@ Each MCP tool is a thin proxy over the REST API, defined in its feature package'
 stdio by default; `MCP_TRANSPORT=sse|streamable-http` with `MCP_HOST`/`MCP_PORT` serves
 over HTTP (Docker serves streamable HTTP on `:8765/mcp`).
 
-`search_memory` · `save_memory` · `list_notes` · `archive_notes` · `delete_notes` ·
+`search_memory` · `save_memory` · `list_notes` · `read_notes` · `archive_notes` · `delete_notes` ·
 `send_message` · `list_messages` · `claim_message` · `cancel_message` ·
 `record_decision` · `retire_decision` · `list_decisions` · `get_decision` ·
 `list_sessions` · `read_session` · `search_transcript`
 
-`search_memory` takes `include_archived`, `kind`, `tags`, `since`/`until`, `author`, and
-`budget_tokens`, which returns hits in rerank order up to a token budget instead of
-`top_k` hits above `min_score`.
-`list_notes` reads notes by filters alone — no query, no embedding call — for
-deterministic reads like every note carrying one subject tag or a time window. The
-`author` argument of `search_memory` and `list_notes` is three-way:
+`search_memory` takes `include_archived`, `kind`, `tags`, `since`/`until`, and `author`.
+`list_notes` reads note headers by filters alone — no query, no embedding call — for
+deterministic reads like every note carrying one subject tag or a time window.
+`read_notes` returns the full text of 1 to 5 notes by id, whatever their author or
+namespace.
+The `author` argument of `search_memory` and `list_notes` is three-way:
 omitted returns the caller's own notes and shared notes, `all` every agent's notes, a slug
 that agent's notes only.
 
