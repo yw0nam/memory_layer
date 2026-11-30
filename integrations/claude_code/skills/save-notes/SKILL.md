@@ -37,8 +37,9 @@ ones whose title touches the lesson, then:
 ## 3. Write the notes
 
 - **One subject per note.**
-- **First line:** the subject, the date and the source (repository, issue, set). A
-  superseding note says in its first line what changed from the note it replaces.
+- **First line:** the subject, the date and the source (repository, issue, set), in at most
+  160 characters: it is the note's title, and the server refuses a longer one. A superseding
+  note says in its first line what changed from the note it replaces.
 - **Body:** bullets that keep the measurements and file paths. A failed method keeps the
   reason it failed.
 - **Refusals:** on a length refusal, split the note by subject and send each part again. On
