@@ -27,6 +27,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from urllib.parse import urlencode
 from unittest import mock
 
 from import_decision_issues import RequestFailed
@@ -42,6 +43,7 @@ TAILS = (0, 200, 400, 800)
 FLOORS = tuple(round(step * 0.05, 2) for step in range(1, 20))
 MAX_FALSE_POSITIVE = 0.10
 LIST_LIMIT = 200
+READ_BATCH = 5
 HOOK_TIMEOUT_S = 10
 # Sets the frozen floor and tail length, then runs the hook's main() with the plugin's environment.
 WRAPPER = (
@@ -175,7 +177,19 @@ def seed_notes(src: str, dst: str, *, from_key: str, to_key: str, author: str) -
     if len(rows) >= LIST_LIMIT:
         print(f"warning: {len(rows)} notes came back; there may be more to copy", file=sys.stderr)
     copied = failed = 0
-    for row in rows:
+    ids = [row["id"] for row in rows]
+    # The listing carries titles only; the text comes from /notes/read, five ids a call.
+    full = [
+        note
+        for start in range(0, len(ids), READ_BATCH)
+        for note in rest(
+            f"{src}/notes/read?"
+            + urlencode([("id", note_id) for note_id in ids[start : start + READ_BATCH]]),
+            api_key=from_key,
+            author=author,
+        )
+    ]
+    for row in full:
         body = {
             "content": row["text"],
             "kind": row["kind"],

@@ -32,6 +32,7 @@ NOTE_KINDS = ("personal", "work")
 NOTE_SIMILAR_THRESHOLD = float(os.getenv("NOTE_SIMILAR_THRESHOLD", "0.85"))
 LIST_NOTES_DEFAULT_LIMIT = 50
 LIST_NOTES_MAX_LIMIT = 200
+READ_NOTES_MAX_IDS = 5
 # Lineage a note records when a save supersedes it or an archive archives it.
 LINEAGE_FIELDS = ("supersedes", "archived_by", "replaced_by")
 
@@ -295,6 +296,28 @@ async def save_note(
     }
 
 
+def _note_header(row: Any) -> dict[str, Any]:
+    """A note row without its text: the fields a listing and a read share."""
+    metadata = metadata_dict(row["metadata"])
+    note = {
+        "id": row["id"],
+        "kind": row["kind"],
+        "title": note_title(row["text"]),
+        "tags": metadata.get("tags", []),
+        "author": metadata.get("author"),
+        "namespace": row["namespace"],
+        "date": note_date(row["occurred_at"], row["ts_last_active"]),
+    }
+    if metadata.get("shared") is True:
+        note["shared"] = True
+    if row["archived_at"] is not None:
+        note["archived"] = True
+    for field in LINEAGE_FIELDS:
+        if metadata.get(field) is not None:
+            note[field] = metadata[field]
+    return note
+
+
 async def list_notes(
     *,
     tags: list[str] | None = None,
@@ -345,24 +368,20 @@ async def list_notes(
             limit,
             *filter_args,
         )
-    out: list[dict[str, Any]] = []
-    for row in rows:
-        metadata = metadata_dict(row["metadata"])
-        note = {
-            "id": row["id"],
-            "kind": row["kind"],
-            "text": row["text"][:TEXT_LIMIT],
-            "tags": metadata.get("tags", []),
-            "author": metadata.get("author"),
-            "namespace": row["namespace"],
-            "date": note_date(row["occurred_at"], row["ts_last_active"]),
-        }
-        if metadata.get("shared") is True:
-            note["shared"] = True
-        if row["archived_at"] is not None:
-            note["archived"] = True
-        for field in LINEAGE_FIELDS:
-            if metadata.get(field) is not None:
-                note[field] = metadata[field]
-        out.append(note)
-    return out
+    return [_note_header(row) for row in rows]
+
+
+async def read_notes(ids: list[str]) -> list[dict[str, Any]]:
+    """The full agent notes for ids, in that order; any author, namespace or archive state."""
+    async with db.acquire() as conn:
+        rows = await conn.fetch(
+            f"""
+            SELECT id, chunk_kind AS kind, content_raw AS text, metadata,
+                   ts_last_active, namespace, archived_at, occurred_at
+            FROM "{PG_SCHEMA}".memory_chunks
+            WHERE source_type = 'agent_note' AND id = ANY($1::text[])
+            """,
+            ids,
+        )
+    by_id = {row["id"]: {**_note_header(row), "text": row["text"]} for row in rows}
+    return [by_id[note_id] for note_id in ids if note_id in by_id]

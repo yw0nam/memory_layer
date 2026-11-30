@@ -279,6 +279,7 @@ def test_notes_by_ids_previews_a_header_and_no_text(monkeypatch):
         "id": "note:a",
         "text": "Gate\nbody",
         "ts_last_active": 1_700_000_000.0,
+        "occurred_at": None,
         "archived_at": None,
     }
     conn = RecordingConnection(rows=[row])

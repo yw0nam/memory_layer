@@ -44,6 +44,7 @@ app = Starlette(
         Route("/recall", search_routes.recall_route, methods=["POST"]),
         Route("/save_memory", note_routes.save_route, methods=["POST"]),
         Route("/notes", note_routes.list_route, methods=["GET"]),
+        Route("/notes/read", note_routes.read_route, methods=["GET"]),
         Route("/messages", message_routes.send_route, methods=["POST"]),
         Route("/messages", message_routes.list_route, methods=["GET"]),
         Route("/messages/{message_id}/claim", message_routes.claim_route, methods=["POST"]),

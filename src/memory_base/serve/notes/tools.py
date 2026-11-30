@@ -28,10 +28,10 @@ async def list_notes(
     every note carrying a tag (e.g. loading preference notes at
     session start), or every note saved in a time window ("what was saved last
     week"). Works without the embedding backend. Returns up to `limit` notes
-    (default 50, max 200) newest-first, each with id, kind, text (truncated to
-    2000 chars), tags, author, namespace, and date (YYYY-MM-DD), plus the
-    lineage it records: `supersedes`, `archived_by`, and `replaced_by` (the note that
-    superseded it).
+    (default 50, max 200) newest-first, each with id, kind, title (the note's first
+    line), tags, author, namespace, and date (YYYY-MM-DD), plus the lineage it records:
+    `supersedes`, `archived_by`, and `replaced_by` (the note that superseded it). A row
+    has no text; `read_notes` reads it.
 
     `tags` matches notes carrying any of the given tags. `kind` is "personal" or
     "work". `since`/`until` are ISO 8601 dates or datetimes (a bare date
@@ -57,6 +57,23 @@ async def list_notes(
         "GET",
         "/notes",
         params=params,
+        headers=rest_client.auth_headers(ctx),
+    )
+
+
+async def read_notes(ids: list[str], ctx: Context | None = None) -> list[dict[str, Any]]:
+    """Read 1 to 5 notes by id, in the order given.
+
+    Each note has the `list_notes` fields (id, kind, title, tags, author, namespace, date,
+    lineage) plus its full text, and no score. It reads any note by id, whatever its author
+    or namespace, while search and list keep their author scope; an archived note comes back
+    with "archived": true and its lineage. Use it on the hits you act on, and on the note you
+    are about to supersede.
+    """
+    return await rest_client.call(
+        "GET",
+        "/notes/read",
+        params=[("id", note_id) for note_id in ids],
         headers=rest_client.auth_headers(ctx),
     )
 
