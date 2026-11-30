@@ -42,8 +42,9 @@ ones whose title touches the lesson, then:
   note says in its first line what changed from the note it replaces.
 - **Body:** bullets that keep the measurements and file paths. A failed method keeps the
   reason it failed.
-- **Refusals:** on a length refusal, split the note by subject and send each part again. On
-  any other refusal, do what its message says. If a permission check denies a save (a prompt
+- **Refusals:** on a length refusal, split the note by subject and send each part again. On a
+  first-line refusal, shorten the first line and move the details below it. On any other
+  refusal, do what its message says. If a permission check denies a save (a prompt
   or the auto-mode classifier), show the note's full text in the report, so nothing is lost.
 
 ## 4. Report
