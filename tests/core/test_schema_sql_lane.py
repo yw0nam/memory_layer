@@ -157,3 +157,17 @@ def test_the_read_only_password_is_derived_from_the_database_password(monkeypatc
 def test_a_database_url_without_a_password_derives_none(monkeypatch):
     monkeypatch.setenv("DB_URL", "postgresql://memory@db:5432/memory_base")
     assert schema.ro_password() is None
+
+
+def test_a_url_encoded_database_password_derives_from_its_decoded_value(monkeypatch):
+    monkeypatch.setenv("DB_URL", "postgresql://memory:p%40ss@db:5432/memory_base")
+    encoded = schema.ro_password()
+    monkeypatch.setenv("DB_URL", "postgresql://memory:p@ss@db:5432/memory_base")
+    assert encoded == schema.ro_password()
+
+
+def test_a_process_without_a_database_password_leaves_the_role_password_alone(monkeypatch):
+    monkeypatch.setenv("DB_URL", "postgresql://memory@db:5432/memory_base")
+    conn = RecordingConnection()
+    asyncio.run(schema.ensure_schema(conn))
+    assert not any("PASSWORD" in query for query in conn.queries)

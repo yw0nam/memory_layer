@@ -52,6 +52,16 @@ def test_a_postgres_error_comes_back_as_400_with_its_message(no_database, monkey
     assert response.json() == {"error": 'relation "nope" does not exist'}
 
 
+def test_a_value_python_cannot_decode_comes_back_as_400(no_database, monkeypatch):
+    async def failing(text):
+        raise OverflowError("date value out of range")
+
+    monkeypatch.setattr(sql, "run_readonly", failing)
+    response = client.post("/sql", json={"sql": "SELECT '20000-01-01'::date"})
+    assert response.status_code == 400
+    assert response.json() == {"error": "date value out of range"}
+
+
 def _rendered(reply) -> str:
     return JSONResponse(reply).body.decode()
 
