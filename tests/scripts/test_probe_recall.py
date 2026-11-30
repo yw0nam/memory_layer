@@ -108,7 +108,8 @@ def test_hook_output_parser_reads_decision_and_note_headers():
         "<memory-recall>\nMemory recall: data.\n\n"
         "Related recorded decisions (titles only; read one with get_decision):\n"
         "D-12 Keep lanes apart (2026-01-05)\nD-3 Another (2026-01-06)\n\n"
-        "Note 4f2a-91 (2026-02-01; tags: a, b)\nsome tip\n</memory-recall>"
+        "Related notes (titles only; read one with read_notes):\n"
+        "Note 4f2a-91 Keep the lanes apart (2026-02-01; tags: a, b)\n</memory-recall>"
     )
     stdout = json.dumps(
         {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": context}}

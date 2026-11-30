@@ -31,14 +31,14 @@ def _payload(prompt=PROMPT, session="sess-1", transcript=""):
     return {"session_id": session, "cwd": "/repo", "prompt": prompt, "transcript_path": transcript}
 
 
-def _note(n, text=None):
+def _note(n, title=None):
     return {
         "id": f"n{n}",
         "kind": "work",
         "tags": ["blender"],
         "date": "2026-11-01",
         "score": 0.8,
-        "text": text or f"Note {n}.",
+        "title": title or f"Note {n}.",
         "author": "claude-code",
     }
 
@@ -186,7 +186,7 @@ def test_a_recalled_decision_shows_its_title_and_never_its_text():
 
 
 def test_a_session_sees_each_item_once_and_a_note_cut_by_the_budget_comes_back():
-    post = FakePost(_reply([_note(n, f"Note {n} " + "z" * 1740) for n in (1, 2, 3)]))
+    post = FakePost(_reply([_note(n, f"Note {n} " + "z" * 700) for n in (1, 2, 3)]))
 
     first = _run(post)
     second = _run(post)
