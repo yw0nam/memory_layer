@@ -137,7 +137,7 @@ def test_full_archive_and_note_lifecycle():
         # ---- default /search excludes archived rows; include_archived brings back ----
         default_search = client.post("/search", json={"query": content_old, "top_k": 20})
         assert default_search.status_code == 200
-        assert not any(token in h["text"] for h in default_search.json())
+        assert not any(h["id"] == old_id for h in default_search.json())
 
         archived_search = client.post(
             "/search",
@@ -148,7 +148,7 @@ def test_full_archive_and_note_lifecycle():
             },
         )
         assert archived_search.status_code == 200
-        archived_hits = [h for h in archived_search.json() if token in h["text"]]
+        archived_hits = [h for h in archived_search.json() if h["id"] == old_id]
         assert archived_hits
         # Only the token rows are asserted on: a lived-in database legitimately
         # returns other archived rows in an include_archived search.

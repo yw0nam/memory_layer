@@ -204,7 +204,7 @@ def test_a_json_error_without_an_error_key_names_the_status(monkeypatch):
 
 
 def test_search_returns_rest_response_body_unmodified(monkeypatch):
-    hits = [{"ref": "save_memory", "date": "2026-01-01", "score": 0.9, "text": "x"}]
+    hits = [{"id": "n1", "title": "x", "date": "2026-01-01", "score": 0.9}]
 
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json=hits)

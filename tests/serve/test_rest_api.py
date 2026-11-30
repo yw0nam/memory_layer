@@ -216,7 +216,8 @@ def test_search_returns_hit_to_dict_shape(monkeypatch):
     assert response.status_code == 200
     body = response.json()
     assert body == [search_routes.hit_to_dict(h) for h in hits]
-    assert set(body[0]) >= {"id", "ref", "date", "score", "text"}
+    assert set(body[0]) >= {"id", "title", "date", "score"}
+    assert not {"ref", "text"} & set(body[0])
 
 
 def test_search_default_top_k_is_10(monkeypatch):
