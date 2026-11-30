@@ -26,7 +26,8 @@ ADR-0005 removed went away when the server was narrowed, and it is not restored 
 - No credential check runs on the record. Nothing is embedded and no model summarises it.
 - The record is read only on demand, through `list_sessions`, `read_session`, and
   `search_transcript` (REST and MCP). It is never part of `/search` or `/recall` and is never
-  prefetched.
+  prefetched. `query_sql` reads it across authors
+  ([ADR-0018](0018-a-read-only-sql-tool-over-a-dedicated-role.md)).
 - Subagent transcripts are not stored.
 
 ## Consequences

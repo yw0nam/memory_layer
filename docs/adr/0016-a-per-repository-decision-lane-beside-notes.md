@@ -17,6 +17,7 @@ neutral of any memory layer, so the memory rule cannot be written into them.
 
 - Decisions the owner makes with the agent are stored in their own table, `decisions`, and
   read by their own routes and tools. Note search and note ranking never read the table.
+  `query_sql` reads it across authors ([ADR-0018](0018-a-read-only-sql-tool-over-a-dedicated-role.md)).
 - A decision's key is its repository scope (`repo:<origin>`, normalized as a handoff scope
   is) and its author, the client's `X-Author` slug. The number `D-N` is per repository and
   author: the next number, assigned under a transaction-scoped advisory lock.

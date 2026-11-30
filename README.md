@@ -45,10 +45,12 @@ Every consumer reaches stored notes through the REST API, never through the data
 directly. `memory_chunks` feeds search, `messages` holds addressed, once-claimed signals
 that are never embedded and never searched
 ([ADR-0002](docs/adr/0002-messages-addressed-once-claimed-lane.md)). `decisions` holds each
-author's numbered decisions per repository; only their own routes and `/recall` read it
+author's numbered decisions per repository; their own routes and `/recall` read the caller's
+decisions, and `/sql` reads every author's
 ([ADR-0016](docs/adr/0016-a-per-repository-decision-lane-beside-notes.md)). `session_events` holds
-each author's Claude Code transcript events; only the session routes and their MCP tools read it,
-never `/search` or `/recall` ([ADR-0017](docs/adr/0017-the-session-record-lane.md)).
+each author's Claude Code transcript events; the session routes and their MCP tools read the
+caller's events, `/sql` reads every author's, and `/search` and `/recall` never read them
+([ADR-0017](docs/adr/0017-the-session-record-lane.md)).
 `POST /sql` runs one read-only statement as the database role `memory_ro`, which reads
 `memory_chunks`, `decisions`, `namespaces`, `session_events`, and the `messages` columns other than
 `content`, `sender_key`, and `idempotency_key`, never `api_keys`, across every author
@@ -81,7 +83,7 @@ read path, the archive lifecycle, and the storage schema — is documented in
 | `GET` | `/messages` | pending, unexpired messages newest-first without a query or embedding call — repeated `namespace`, `purpose`, `scope`, `subject` (case-insensitive substring of the normalized subject), `limit` (default 50, max 100) |
 | `POST` | `/messages/{id}/claim` | claim a pending message at most once — the loser of a race gets 409; a stale superseded or expired id gets 409, an unknown id a 404 |
 | `DELETE` | `/messages/{id}` | cancel a pending message — the 200 reply is the header row (`id`, `namespace`, `purpose`, `scope`, `subject`, `status`, `author`, `created_at`, `expires_at`), without content |
-| `POST` | `/sql` | run one read-only SQL statement as the `memory_ro` role — `sql` (one statement; any other field is a 400); `200 {columns, rows, truncated}` with at most 200 rows and 50,000 characters in the whole reply, `truncated` true when rows were left out; non-JSON values (timestamps, UUIDs, numerics, vectors, bytes, NaN, ±Infinity) come back as strings; a write, a second statement, a privilege error, the 5 s statement timeout, and a first row that alone exceeds the size cap are a 400 naming the reason; not author-scoped |
+| `POST` | `/sql` | run one read-only SQL statement as the `memory_ro` role — `sql` (one statement; any other field is a 400); `200 {columns, rows, truncated}` with at most 200 rows and 50,000 characters in the whole reply, `truncated` true when rows were left out; non-JSON values (timestamps, UUIDs, numerics, vectors, bytes, NaN, ±Infinity) come back as strings; a write, a second statement, a privilege error, the 5 s statement timeout, a first row that alone exceeds the size cap, and a result type the client cannot decode are a 400 naming the reason; an unreachable database is a 503 `database unavailable`; not author-scoped |
 | `POST` | `/namespaces` | register a namespace — `name` (`^[a-z0-9_-]{1,64}$`) |
 | `GET` | `/namespaces` | list the registered namespaces |
 | `DELETE` | `/namespaces/{name}` | unregister a namespace with no notes or messages; the reserved `default` namespace cannot be deleted |

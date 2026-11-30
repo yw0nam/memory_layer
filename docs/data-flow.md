@@ -415,32 +415,35 @@ dropped and lone surrogates replaced before storage.
 the session's advisory lock, so it never interleaves with a write, and returns `{deleted}`. The checkpoint is not touched; see
 [ADR-0017](adr/0017-the-session-record-lane.md) for what a replay stores after a delete.
 
-**Author isolation.** Every row carries the `X-Author` of its write, and every read, search,
-list, and delete filters on the caller's author. The `all` author option of note reads does not
-reach these rows. Any valid key that sends the same author reads them
-([ADR-0014](adr/0014-one-kind-of-key-the-server-grants-nothing-beyond-authentication.md)).
+**Author isolation.** Every row carries the `X-Author` of its write, and every session route's
+read, search, list, and delete filters on the caller's author. The `all` author option of note
+reads does not reach these rows. Any valid key that sends the same author reads them
+([ADR-0014](adr/0014-one-kind-of-key-the-server-grants-nothing-beyond-authentication.md)), and
+`POST /sql` reads every author's rows ([ADR-0018](adr/0018-a-read-only-sql-tool-over-a-dedicated-role.md)).
 
 ## Read-only SQL (`POST /sql`)
 
 `query_sql` posts one statement to `POST /sql`. The route opens its own connection as the login
 role `memory_ro`, starts a read-only transaction, prepares the statement (the extended protocol
 refuses a string with two statements), takes the column names from the prepared statement, and
-fetches at most 201 rows in one Execute. The whole call runs under a 6-second deadline that closes
+fetches rows in batches of 20 until it holds 201 rows or the reply is full. The whole call runs under a 6-second deadline that closes
 the connection; the role's own `statement_timeout` of 5 s cancels a statement first.
 
 The reply is `{columns, rows, truncated}`: at most 200 rows, and at most 50,000 characters for the
 whole serialized reply. Rows past either limit are dropped and `truncated` is true; a first row
 that alone exceeds the size cap is a 400 naming the limit. Values that are not JSON-native come
-back as their string form. A Postgres error or the deadline is a 400 with the message. The route
-does not read the `X-Author` header: the statement reads every author's rows.
+back as their string form. A Postgres error, a result the client cannot decode, or the deadline is
+a 400 with the message; a database that cannot be reached is a 503 `database unavailable`. The
+route does not read the `X-Author` header: the statement reads every author's rows. The MCP tool
+returns the reply as compact JSON text.
 
-`memory_ro` holds `SELECT` on `memory_chunks`, `decisions`, `namespaces`, and `session_events`,
+`memory_ro` holds `USAGE` on the schema, `SELECT` on `memory_chunks`, `decisions`, `namespaces`, and `session_events`,
 and on the `messages` columns other than `content`, `sender_key`, and `idempotency_key`. It holds
 nothing on `api_keys`, and no role memberships. Its `search_path` is the `memory` schema and
 `public`, so tables and types resolve without the `memory.` prefix. `ensure_schema` creates the
-role when it is missing and resets its attributes, settings, memberships, and grants to exactly
-these on every run; it sets no password. The password lives only in the API process's memory, and
-the route sets it on the role before each call
+role when it is missing and resets its attributes, password, settings, memberships, and grants to
+exactly these on every run. The password is an HMAC of the database owner's password, so every
+process derives and sets the same value and nothing is stored
 ([ADR-0018](adr/0018-a-read-only-sql-tool-over-a-dedicated-role.md)).
 
 ## Storage

@@ -17,23 +17,27 @@ agent cannot reach the database directly.
 - `query_sql(sql)` is an MCP tool backed by `POST /sql`. The tool goes through the REST API like
   every other tool, so the REST API stays the single backend.
 - The route runs one statement per call as the login role `memory_ro`, on its own connection,
-  inside a read-only transaction. Rows come from one fetch of at most 201 rows; a reply holds at
-  most 200 rows and 50,000 characters, and `truncated` is true when rows were left out.
+  inside a read-only transaction. Rows are fetched in batches of 20 until the reply is full; a
+  reply holds at most 200 rows and 50,000 characters, and `truncated` is true when rows were left
+  out. The MCP tool returns the reply as compact JSON text.
 - The database enforces the access, not the application: `memory_ro` has
   `default_transaction_read_only = on`, `statement_timeout = '5s'`, a `search_path` of the
-  `memory` schema and `public`, no inheritance, no role memberships, and only these grants:
+  `memory` schema and `public`, no other role settings, no inheritance, no role memberships, and
+  only these grants:
+  - `USAGE` on the `memory` schema;
   - `SELECT` on `memory_chunks`, `decisions`, `namespaces`, and `session_events`;
   - `SELECT` on every column of `messages` except `content`, `sender_key`, and `idempotency_key`;
   - nothing on `api_keys`.
   The application adds a 6-second deadline that closes the connection.
 - `ensure_schema` creates `memory_ro` when it is missing and resets it on every run: its
-  attributes, its settings, a revoke of every role membership it holds and of every table
-  privilege in the schema, then the grants above. A role that gained privileges by hand returns
-  to exactly these. `ensure_schema` sets no password.
-- The password of `memory_ro` lives only in the API process memory. The SQL feature generates it
-  when the process starts, and the API sets it on the role, quoted by Postgres, before each SQL
-  call. Other processes that run `ensure_schema` never change it. No secret for the role is
-  stored on disk or in `.env`.
+  attributes, its password, its settings (role-wide and per database), a revoke of every role
+  membership it holds and of every privilege on the schema and its tables, then the grants
+  above. A role that gained privileges by hand returns to exactly these.
+- The password of `memory_ro` is derived from the database owner's password in `DB_URL`: an
+  HMAC-SHA256 of `memory_ro` keyed by it. Every process derives the same value, so any process
+  that runs `ensure_schema` (the API, the keys CLI, scripts) sets the same password, and several
+  API processes work side by side. Nothing is stored on disk or in `.env`. A `DB_URL` without a
+  password leaves the role without one, and it cannot log in with a password.
 - No existing tool is replaced.
 
 ## Consequences
