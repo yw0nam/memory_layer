@@ -58,7 +58,7 @@ async def send_message(
         "status": status,
     }
     if next_step is not None:
-        body["next"] = next_step
+        body["next_step"] = next_step
     if verification is not None:
         body["verification"] = verification
     if refs is not None:

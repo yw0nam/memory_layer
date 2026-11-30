@@ -41,7 +41,7 @@ POST /save_memory
 POST /messages {subject, status, result, …}
    │
    ▼
- validate purpose (scope ⇒ handoff), status, next,
+ validate purpose (scope ⇒ handoff), status, next_step,
  verification {command, status, result}, refs ≤ 10 https,
  expires_at (future, ≤ 30 days; default MESSAGE_TTL_DAYS
  for a message, 3 days for a completed
