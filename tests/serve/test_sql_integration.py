@@ -1,7 +1,7 @@
 """Integration tests for the read-only SQL route against the throwaway Postgres.
 
-`ensure_schema` creates the `memory_ro` role with this process's generated password; every
-query here runs through that role, never the owner.
+`ensure_schema` creates the `memory_ro` role and the route sets its password before each call;
+every query here runs through that role, never the owner.
 """
 
 from __future__ import annotations
@@ -14,8 +14,8 @@ import pytest
 from starlette.testclient import TestClient
 
 from memory_base.core.config import PG_SCHEMA, db_url
-from memory_base.core.schema import RO_PASSWORD, ensure_schema
-from memory_base.serve import api
+from memory_base.core.schema import ensure_schema
+from memory_base.serve import api, sql
 
 pytestmark = pytest.mark.integration
 
@@ -123,7 +123,8 @@ def test_ensure_schema_resets_a_reused_role_to_exactly_the_read_grants():
                 f"GRANT INSERT ON {PG_SCHEMA}.memory_chunks TO memory_ro;"
                 f"GRANT SELECT ON {PG_SCHEMA}.api_keys TO memory_ro;"
                 f"GRANT SELECT (content) ON {PG_SCHEMA}.messages TO memory_ro;"
-                "ALTER ROLE memory_ro CREATEDB"
+                "ALTER ROLE memory_ro CREATEDB;"
+                "GRANT memory TO memory_ro"
             )
             await ensure_schema(conn)
             await ensure_schema(conn)
@@ -140,11 +141,14 @@ def test_ensure_schema_resets_a_reused_role_to_exactly_the_read_grants():
             createdb = await conn.fetchval(
                 "SELECT rolcreatedb FROM pg_roles WHERE rolname = 'memory_ro'"
             )
-            return tables, columns, createdb
+            memberships = await conn.fetchval(
+                "SELECT count(*) FROM pg_auth_members WHERE member = 'memory_ro'::regrole"
+            )
+            return tables, columns, createdb, memberships
         finally:
             await conn.close()
 
-    tables, columns, createdb = asyncio.run(_run())
+    tables, columns, createdb, memberships = asyncio.run(_run())
     assert {tuple(row) for row in tables} == {
         ("memory_chunks", "SELECT"),
         ("decisions", "SELECT"),
@@ -153,24 +157,58 @@ def test_ensure_schema_resets_a_reused_role_to_exactly_the_read_grants():
     }
     assert {tuple(row) for row in columns} == {(name, "SELECT") for name in MESSAGE_COLUMNS}
     assert createdb is False
+    assert memberships == 0
 
 
-def test_the_role_logs_in_with_the_process_password_only():
-    async def _login(password):
-        conn = await asyncpg.connect(db_url(), user="memory_ro", password=password)
+def _as_owner(run):
+    async def _go():
+        conn = await asyncpg.connect(db_url())
         try:
-            return await conn.fetchval("SELECT current_user")
+            return await run(conn)
         finally:
             await conn.close()
 
-    async def _run():
-        owner = await asyncpg.connect(db_url())
-        try:
-            await ensure_schema(owner)
-        finally:
-            await owner.close()
-        assert await _login(RO_PASSWORD) == "memory_ro"
-        with pytest.raises(asyncpg.InvalidPasswordError):
-            await _login("not-" + RO_PASSWORD)
+    return asyncio.run(_go())
 
-    asyncio.run(_run())
+
+async def _login(password):
+    conn = await asyncpg.connect(db_url(), user="memory_ro", password=password)
+    try:
+        return await conn.fetchval("SELECT current_user")
+    finally:
+        await conn.close()
+
+
+async def _set_password_then_ensure_schema(conn):
+    await conn.execute("ALTER ROLE memory_ro PASSWORD 'set-elsewhere'")
+    await ensure_schema(conn)
+
+
+async def _ensure_schema_then_set_password(conn):
+    await ensure_schema(conn)
+    await conn.execute("ALTER ROLE memory_ro PASSWORD 'set-elsewhere'")
+
+
+def test_ensure_schema_leaves_the_role_password_alone():
+    _as_owner(_set_password_then_ensure_schema)
+    assert asyncio.run(_login("set-elsewhere")) == "memory_ro"
+
+
+def test_sql_still_works_after_another_process_changed_the_role():
+    assert _sql("SELECT 1").status_code == 200
+    _as_owner(_ensure_schema_then_set_password)
+    response = _sql("SELECT 1")
+    assert response.status_code == 200, response.text
+
+
+def test_the_role_logs_in_with_the_api_password_only():
+    assert _sql("SELECT 1").status_code == 200
+    assert asyncio.run(_login(sql.RO_PASSWORD)) == "memory_ro"
+    with pytest.raises(asyncpg.InvalidPasswordError):
+        asyncio.run(_login("not-" + sql.RO_PASSWORD))
+
+
+def test_tables_and_types_resolve_without_the_schema_prefix():
+    response = _sql("SELECT count(*) AS n, '[1,2]'::halfvec AS v FROM memory_chunks")
+    assert response.status_code == 200, response.text
+    assert response.json()["columns"] == ["n", "v"]
