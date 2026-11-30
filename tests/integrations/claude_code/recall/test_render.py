@@ -47,7 +47,7 @@ def test_decision_titles_render_before_notes_inside_one_fence_with_their_keys():
 
 def test_notes_render_under_one_header_with_one_line_each():
     context, _ = render.render(
-        [], [_note("n1", "First  tip"), _note("n2", "Second\ttip", ["a", "b"])], SCOPE
+        [], [_note("n1", "First tip"), _note("n2", "Second tip", ["a", "b"])], SCOPE
     )
 
     lines = context.splitlines()

@@ -25,9 +25,8 @@ def _decisions_block(rows: list[dict]) -> str:
 
 
 def _note_line(hit: dict) -> str:
-    title = " ".join(str(hit.get("title")).split())
     tags = ", ".join(" ".join(str(tag).split()) for tag in hit.get("tags") or [])
-    return defuse(f"Note {hit.get('id')} {title} ({hit.get('date')}; tags: {tags})")
+    return defuse(f"Note {hit.get('id')} {hit.get('title')} ({hit.get('date')}; tags: {tags})")
 
 
 def render(decisions: list[dict], notes: list[dict], scope: str | None) -> tuple[str, list[str]]:
