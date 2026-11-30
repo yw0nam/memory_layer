@@ -26,14 +26,16 @@ ADR-0005 removed went away when the server was narrowed, and it is not restored 
 - No credential check runs on the record. Nothing is embedded and no model summarises it.
 - The record is read only on demand, through `list_sessions`, `read_session`, and
   `search_transcript` (REST and MCP). It is never part of `/search` or `/recall` and is never
-  prefetched.
+  prefetched. `query_sql` reads it across authors
+  ([ADR-0018](0018-a-read-only-sql-tool-over-a-dedicated-role.md)).
 - Subagent transcripts are not stored.
 
 ## Consequences
 
-- Any valid key with the same author reads the record
-  ([ADR-0014](0014-one-kind-of-key-the-server-grants-nothing-beyond-authentication.md)): the
-  author is the only boundary between sessions.
+- Any valid key with the same author reads the record through the session tools
+  ([ADR-0014](0014-one-kind-of-key-the-server-grants-nothing-beyond-authentication.md)), and
+  `query_sql` reads every author's record
+  ([ADR-0018](0018-a-read-only-sql-tool-over-a-dedicated-role.md)).
 - The record holds whatever was in the session, secrets included. A secret in a session is stored
   as text and is not refused.
 - A session is deleted whole through `DELETE /admin/sessions/{session_id}`, which removes the

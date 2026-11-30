@@ -48,7 +48,7 @@ returned by note search.
 _Avoid_: note, ADR, ticket, memo
 
 **Session record**:
-The verbatim Claude Code transcript of one author's main sessions, uploaded by the plugin and stored as session events. Read on demand only (`list_sessions`, `read_session`, `search_transcript`); never embedded, never ranked, never part of note search or recall, and not memory.
+The verbatim Claude Code transcript of one author's main sessions, uploaded by the plugin and stored as session events. Read on demand only: by its author through `list_sessions`, `read_session`, and `search_transcript`, and across authors through `query_sql` ([ADR-0018](docs/adr/0018-a-read-only-sql-tool-over-a-dedicated-role.md)); never embedded, never ranked, never part of note search or recall, and not memory.
 _Avoid_: transcript archive, chat log, history, summary
 
 **Session event**:
@@ -65,7 +65,9 @@ _Avoid_: tenant, workspace, bucket, collection
 The slug a client declares in the `X-Author` header: the attribution of everything the
 client writes and the default scope of its note reads — a note read returns that author's
 own notes and the shared notes unless the read names an author. Shape is checked; it
-grants nothing beyond that. Its decisions and session record are read by it alone.
+grants nothing beyond that. The dedicated tools read its decisions and session record for it
+alone; `query_sql` reads every author's
+([ADR-0018](docs/adr/0018-a-read-only-sql-tool-over-a-dedicated-role.md)).
 _Avoid_: agent id, profile name, owner
 
 **Shared**:

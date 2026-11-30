@@ -101,7 +101,8 @@ The sweep goes on to the next session when one fails.
 
 The record is the session verbatim, secrets included, and it is readable through the MCP tools
 `list_sessions`, `read_session`, and `search_transcript` by the same author from any machine
-([ADR-0017](../../docs/adr/0017-the-session-record-lane.md)). It never reaches `/search` or `/recall`.
+([ADR-0017](../../docs/adr/0017-the-session-record-lane.md)), and by every author through
+`query_sql` ([ADR-0018](../../docs/adr/0018-a-read-only-sql-tool-over-a-dedicated-role.md)). It never reaches `/search` or `/recall`.
 
 ### When memory-base is not configured
 

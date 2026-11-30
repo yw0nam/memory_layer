@@ -58,6 +58,8 @@ def test_request_paths_do_not_open_direct_asyncpg_connections():
         for package in ("serve", "retrieval")
         for path in (source_root / package).rglob("*.py")
         if "asyncpg.connect(" in path.read_text()
+        # query_sql logs in as memory_ro, a role the owner pool cannot lend.
+        and path != source_root / "serve" / "sql.py"
     ]
     assert offenders == []
 

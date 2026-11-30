@@ -17,6 +17,7 @@ neutral of any memory layer, so the memory rule cannot be written into them.
 
 - Decisions the owner makes with the agent are stored in their own table, `decisions`, and
   read by their own routes and tools. Note search and note ranking never read the table.
+  `query_sql` reads it across authors ([ADR-0018](0018-a-read-only-sql-tool-over-a-dedicated-role.md)).
 - A decision's key is its repository scope (`repo:<origin>`, normalized as a handoff scope
   is) and its author, the client's `X-Author` slug. The number `D-N` is per repository and
   author: the next number, assigned under a transaction-scoped advisory lock.
@@ -37,8 +38,9 @@ neutral of any memory layer, so the memory rule cannot be written into them.
 
 - The author is the client's persona slug. Changing a plugin's author orphans its
   decisions: the rows stay under the old slug, and the new slug reads none of them.
-- Other agents cannot read them. Reads are scoped to the caller's author, and the `all`
-  author option of note reads does not reach decisions.
+- The decision tools read only the caller's author, and the `all` author option of note reads
+  does not reach decisions. `query_sql` reads every author's decisions
+  ([ADR-0018](0018-a-read-only-sql-tool-over-a-dedicated-role.md)).
 - Key rotation has no effect on them: a key grants nothing beyond authentication
   ([ADR-0014](0014-one-kind-of-key-the-server-grants-nothing-beyond-authentication.md)),
   so a new key with the same author reads the same decisions.
