@@ -42,7 +42,7 @@ def render(decisions: list[dict], notes: list[dict], scope: str | None) -> tuple
         shown.extend(decision_key(scope, row.get("number")) for row in decisions)
         room -= len(block) + 2
     lines, ids = [], []
-    size = len(NOTES_HEADER)
+    size = len(NOTES_HEADER) + 2
     for hit in notes:
         line = _note_line(hit)
         # Whole lines only: one that does not fit is dropped with the ones ranked below it.
