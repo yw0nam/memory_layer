@@ -15,7 +15,6 @@ import pytest
 from starlette.testclient import TestClient
 
 from memory_base.serve import api
-from memory_base.serve.common.http import TEXT_LIMIT
 from memory_base.serve.notes import store
 
 client = TestClient(api.app, headers={"X-API-Key": "test-key", "X-Author": "claude-code"})
@@ -190,7 +189,7 @@ def test_list_notes_maps_rows_to_response_shape(monkeypatch):
         {
             "id": "note:abc",
             "kind": "work",
-            "text": "hello",
+            "title": "hello",
             "tags": ["infra"],
             "author": None,
             "namespace": "default",
@@ -221,11 +220,12 @@ def test_list_notes_marks_archived_rows(monkeypatch):
     assert rows[0]["archived"] is True
 
 
-def test_list_notes_truncates_text(monkeypatch):
-    conn = FakeConnection([_row(text="x" * (TEXT_LIMIT + 100))])
+def test_list_notes_rows_carry_a_title_and_no_text(monkeypatch):
+    conn = FakeConnection([_row(text="Deploy gate\n" + "x" * 3000)])
     _patch_conn(monkeypatch, conn)
-    rows = asyncio.run(store.list_notes())
-    assert len(rows[0]["text"]) == TEXT_LIMIT
+    [row] = asyncio.run(store.list_notes())
+    assert row["title"] == "Deploy gate"
+    assert "text" not in row
 
 
 def test_list_notes_forwards_filters_into_predicates(monkeypatch):
@@ -353,3 +353,71 @@ def test_list_notes_rejects_unknown_kind(monkeypatch):
     _patch_conn(monkeypatch, FakeConnection([]))
     with pytest.raises(ValueError, match="kind"):
         asyncio.run(store.list_notes(kind="reminder"))
+
+
+# ---- store.read_notes: full text by id ----------------------------------------
+
+
+def test_read_notes_returns_header_fields_and_the_full_text_in_id_order(monkeypatch):
+    rows = [
+        _row(id="note:b", text="Second\nbody b"),
+        _row(id="note:a", text="First\n" + "x" * 3000),
+    ]
+    conn = FakeConnection(rows)
+    _patch_conn(monkeypatch, conn)
+    out = asyncio.run(store.read_notes(["note:a", "note:b"]))
+    assert [n["id"] for n in out] == ["note:a", "note:b"]
+    assert out[0]["title"] == "First" and len(out[0]["text"]) == 3006
+    assert out[1]["text"] == "Second\nbody b"
+    assert out[0]["date"] == "2026-08-12" and out[0]["namespace"] == "default"
+
+
+def test_read_notes_reaches_any_author_and_namespace_and_archived_rows(monkeypatch):
+    lineage = {"tags": [], "author": "natsume", "replaced_by": "note:new"}
+    conn = FakeConnection([_row(archived_at=AUG_12, namespace="team-a", metadata=lineage)])
+    _patch_conn(monkeypatch, conn)
+    [note] = asyncio.run(store.read_notes(["note:abc"]))
+    assert note["archived"] is True and note["replaced_by"] == "note:new"
+    assert note["author"] == "natsume" and note["namespace"] == "team-a"
+    for predicate in ("author", "namespace", "archived_at"):
+        assert predicate not in conn.query.split("WHERE")[1]
+    assert "id = ANY($1::text[])" in conn.query
+
+
+# ---- route: GET /notes/read --------------------------------------------------
+
+
+def _fake_read(monkeypatch, found):
+    captured = {}
+
+    async def fake_read_notes(ids):
+        captured["ids"] = ids
+        return [{"id": i, "title": i, "text": f"text {i}"} for i in ids if i in found]
+
+    monkeypatch.setattr(store, "read_notes", fake_read_notes)
+    return captured
+
+
+def test_read_notes_route_returns_the_rows_and_dedupes_in_request_order(monkeypatch):
+    captured = _fake_read(monkeypatch, {"a", "b"})
+    response = client.get("/notes/read?id=b&id=a&id=b")
+    assert response.status_code == 200
+    assert captured["ids"] == ["b", "a"]
+    assert [n["text"] for n in response.json()] == ["text b", "text a"]
+
+
+@pytest.mark.parametrize(
+    "query", ["", "?id=1&id=2&id=3&id=4&id=5&id=6", "?id=1&id=1&id=1&id=1&id=1&id=1"]
+)
+def test_read_notes_route_wants_one_to_five_ids(monkeypatch, query):
+    _fake_read(monkeypatch, set())
+    response = client.get(f"/notes/read{query}")
+    assert response.status_code == 400
+    assert response.json()["error"] == "id must be given 1 to 5 times"
+
+
+def test_read_notes_route_names_the_missing_ids_with_a_404(monkeypatch):
+    _fake_read(monkeypatch, {"a"})
+    response = client.get("/notes/read?id=a&id=ghost&id=gone")
+    assert response.status_code == 404
+    assert response.json()["error"] == "no agent notes: ghost, gone"

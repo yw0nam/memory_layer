@@ -134,6 +134,20 @@ def test_search_memory_forwards_the_author_filter(monkeypatch):
     assert captured["json"]["author"] == "natsume"
 
 
+def test_read_notes_gets_notes_read_with_repeated_ids(monkeypatch):
+    captured = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["path"] = request.url.path
+        captured["params"] = request.url.params.multi_items()
+        return httpx.Response(200, json=[])
+
+    _patch_client(monkeypatch, handler)
+    asyncio.run(note_tools.read_notes(["note:a", "note:b"]))
+    assert captured["path"] == "/notes/read"
+    assert captured["params"] == [("id", "note:a"), ("id", "note:b")]
+
+
 def test_list_notes_forwards_the_author_filter(monkeypatch):
     captured = {}
 

@@ -53,6 +53,7 @@ def test_the_server_registers_the_note_message_decision_and_session_tools_only(d
         "save_memory",
         "archive_notes",
         "delete_notes",
+        "read_notes",
         "send_message",
         "list_messages",
         "claim_message",
