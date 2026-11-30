@@ -1,7 +1,7 @@
 """Integration tests for the read-only SQL route against the throwaway Postgres.
 
-The session bootstrap sets a synthetic DB_RO_PASSWORD, so `ensure_schema` has created
-the `memory_ro` role; every query here runs through that role, never the owner.
+`ensure_schema` creates the `memory_ro` role with this process's generated password; every
+query here runs through that role, never the owner.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ import pytest
 from starlette.testclient import TestClient
 
 from memory_base.core.config import PG_SCHEMA, db_url
-from memory_base.core.schema import ensure_schema
+from memory_base.core.schema import RO_PASSWORD, ensure_schema
 from memory_base.serve import api
 
 pytestmark = pytest.mark.integration
@@ -153,3 +153,24 @@ def test_ensure_schema_resets_a_reused_role_to_exactly_the_read_grants():
     }
     assert {tuple(row) for row in columns} == {(name, "SELECT") for name in MESSAGE_COLUMNS}
     assert createdb is False
+
+
+def test_the_role_logs_in_with_the_process_password_only():
+    async def _login(password):
+        conn = await asyncpg.connect(db_url(), user="memory_ro", password=password)
+        try:
+            return await conn.fetchval("SELECT current_user")
+        finally:
+            await conn.close()
+
+    async def _run():
+        owner = await asyncpg.connect(db_url())
+        try:
+            await ensure_schema(owner)
+        finally:
+            await owner.close()
+        assert await _login(RO_PASSWORD) == "memory_ro"
+        with pytest.raises(asyncpg.InvalidPasswordError):
+            await _login("not-" + RO_PASSWORD)
+
+    asyncio.run(_run())

@@ -111,7 +111,6 @@ def _start_live_database() -> None:
     port = _docker("port", _live_container, "5432/tcp").splitlines()[0].rsplit(":", 1)[1]
     url = f"postgresql://memory:{password}@127.0.0.1:{port}/memory_base"
     os.environ["DB_URL"] = url
-    os.environ["DB_RO_PASSWORD"] = secrets.token_hex(16)
     _prepare_schema(url)
 
 

@@ -22,29 +22,27 @@ client = TestClient(api.app, headers={"X-API-Key": "test-key", "X-Author": "clau
 
 
 @pytest.fixture
-def configured(monkeypatch):
-    monkeypatch.setenv("DB_RO_PASSWORD", "unit-test-password")
-
+def no_database(monkeypatch):
     async def unreachable(text):
         raise AssertionError("the database must not be reached")
 
     monkeypatch.setattr(sql, "run_readonly", unreachable)
 
 
-def test_an_unknown_field_is_refused(configured):
+def test_an_unknown_field_is_refused(no_database):
     response = client.post("/sql", json={"sql": "SELECT 1", "limit": 5})
     assert response.status_code == 400
     assert response.json() == {"error": "unknown field(s): limit"}
 
 
 @pytest.mark.parametrize("value", ["   ", "", 5, None])
-def test_a_blank_or_non_string_sql_is_refused(configured, value):
+def test_a_blank_or_non_string_sql_is_refused(no_database, value):
     response = client.post("/sql", json={"sql": value})
     assert response.status_code == 400
     assert "sql" in response.json()["error"]
 
 
-def test_a_postgres_error_comes_back_as_400_with_its_message(configured, monkeypatch):
+def test_a_postgres_error_comes_back_as_400_with_its_message(no_database, monkeypatch):
     async def failing(text):
         raise asyncpg.UndefinedTableError('relation "nope" does not exist')
 
@@ -52,13 +50,6 @@ def test_a_postgres_error_comes_back_as_400_with_its_message(configured, monkeyp
     response = client.post("/sql", json={"sql": "SELECT * FROM nope"})
     assert response.status_code == 400
     assert response.json() == {"error": 'relation "nope" does not exist'}
-
-
-def test_the_route_answers_503_when_the_role_password_is_unset(monkeypatch):
-    monkeypatch.delenv("DB_RO_PASSWORD", raising=False)
-    response = client.post("/sql", json={"sql": "SELECT 1"})
-    assert response.status_code == 503
-    assert response.json() == {"error": "query_sql is not configured: set DB_RO_PASSWORD"}
 
 
 def _rendered(reply) -> str:
