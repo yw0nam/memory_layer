@@ -28,8 +28,10 @@ Some candidates go elsewhere:
 
 ## 2. Check the notes already held
 
-Run `search_memory` once per lesson subject, in parallel.
-- A hit that states an older value: the new note supersedes it.
+Run `search_memory` once per lesson subject, in parallel. Hits are headers: `read_notes` the
+ones whose title touches the lesson, then:
+- A hit that states an older value: the new note supersedes it, saved in the namespace
+  `read_notes` shows for it.
 - A hit that already says the same thing: drop the lesson.
 
 ## 3. Write the notes

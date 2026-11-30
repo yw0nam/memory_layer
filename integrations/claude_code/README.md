@@ -75,8 +75,9 @@ logs `errors=unavailable`. The process exits at 3.0 seconds whatever it is doing
 Decisions the session has already been shown are dropped first, then the rest are capped: at most
 3 decisions, then at most 3 notes. The fence is one `<memory-recall>` block: a header line, then
 the decisions in rank order, then the notes. The decisions are titles only, under one line saying to
-read one with `get_decision`: each is `D-<number> <title> (<decided_on>)`, with no decision text. A
-note shows its id, date, tags and text. Entries are whole and the fence is at most 4000 characters; the first entry that does
+read one with `get_decision`: each is `D-<number> <title> (<decided_on>)`, with no decision text. Notes
+follow under one line saying to read one with `read_notes`, one line each: `Note <id> <title> (<date>; tags: <tags>)`,
+with no note text. Entries are whole and the fence is at most 2000 characters; the first entry that does
 not fit ends the list. The shown keys are merged into the session's shown set.
 
 ### Stop

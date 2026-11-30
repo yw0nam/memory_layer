@@ -54,7 +54,7 @@ WRAPPER = (
 )
 _MAP_LINE = re.compile(r"^#(\d+) -> D-(\d+)$")
 _DECISION_HEAD = re.compile(r"^D-(\d+) ", re.MULTILINE)
-_NOTE_HEAD = re.compile(r"^Note (\S+) \(", re.MULTILINE)
+_NOTE_HEAD = re.compile(r"^Note (\S+) ", re.MULTILINE)
 
 
 # ---- pure rules ---------------------------------------------------------------
