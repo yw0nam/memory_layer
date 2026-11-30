@@ -217,12 +217,12 @@ def check_next(purpose: str, status: str, next_text: Any) -> str | None:
     """in_progress/blocked carry a nonblank next; completed carries none."""
     if next_text is None:
         if purpose == "handoff" and status in ("in_progress", "blocked"):
-            raise ValueError(f"a {status} handoff requires a nonblank next")
+            raise ValueError(f"a {status} handoff requires a nonblank next_step")
         return None
     if not isinstance(next_text, str) or not next_text.strip():
-        raise ValueError("next must be a non-empty string or null")
+        raise ValueError("next_step must be a non-empty string or null")
     if purpose == "handoff" and status == "completed":
-        raise ValueError("a completed handoff must set next to null")
+        raise ValueError("a completed handoff must set next_step to null")
     return next_text
 
 
@@ -520,7 +520,7 @@ async def cancel_message(message_id: uuid.UUID, *, connection=None) -> dict[str,
             WHERE id = $1
               AND claimed_at IS NULL AND cancelled_at IS NULL AND superseded_at IS NULL
               AND (expires_at IS NULL OR expires_at > clock_timestamp())
-            RETURNING {_PUBLIC_COLUMNS}
+            RETURNING {_HEADER_COLUMNS}
             """,
             message_id,
         )

@@ -41,7 +41,7 @@ POST /save_memory
 POST /messages {subject, status, result, …}
    │
    ▼
- validate purpose (scope ⇒ handoff), status, next,
+ validate purpose (scope ⇒ handoff), status, next_step,
  verification {command, status, result}, refs ≤ 10 https,
  expires_at (future, ≤ 30 days; default MESSAGE_TTL_DAYS
  for a message, 3 days for a completed
@@ -284,8 +284,9 @@ on the lifecycle timestamps (`claimed_at IS NULL AND cancelled_at IS NULL AND
 superseded_at IS NULL AND (expires_at IS NULL OR expires_at > clock_timestamp())`), so
 two concurrent claims are decided by database commit order: exactly one returns the row,
 the other gets 409. There is no
-lease, ack, or re-read. `DELETE /messages/{id}` cancels a pending message. Terminal rows are invisible to
-the list and unclaimable; a stale superseded snapshot id gets 409, an unknown id a 404.
+lease, ack, or re-read. `DELETE /messages/{id}` cancels a pending message and replies with
+its header row (id, namespace, purpose, scope, subject, status, author, created_at,
+expires_at) without content. Terminal rows are invisible to the list and unclaimable; a stale superseded snapshot id gets 409, an unknown id a 404.
 The sending key partitions the retries of an `idempotency_key`; it grants nothing.
 
 ## Lifecycle loop

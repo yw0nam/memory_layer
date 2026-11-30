@@ -124,7 +124,7 @@ def test_post_message_handoff_fields_reach_messages(monkeypatch):
             "subject": "s",
             "status": "in_progress",
             "result": "r",
-            "next": "n",
+            "next_step": "n",
             "scope": "repo:github.com/o/r",
             "idempotency_key": "run-1",
             "expires_at": "2026-03-01T00:00:00+00:00",
@@ -135,6 +135,19 @@ def test_post_message_handoff_fields_reach_messages(monkeypatch):
     assert captured["next_text"] == "n"
     assert captured["idempotency_key"] == "run-1"
     assert captured["expires_at"] == "2026-03-01T00:00:00+00:00"
+
+
+def test_post_message_refuses_the_old_next_field(monkeypatch):
+    async def fake_send(key, **kwargs):
+        raise AssertionError("the old field must not reach the store")
+
+    monkeypatch.setattr(store, "send_message", fake_send)
+    response = client.post(
+        "/messages",
+        json={"subject": "s", "status": "info", "result": "r", "next": "n"},
+    )
+    assert response.status_code == 400
+    assert response.json() == {"error": "unknown field(s): next"}
 
 
 def test_post_message_idempotency_conflict_409(monkeypatch):
@@ -274,12 +287,13 @@ def test_cancel_returns_the_row_with_its_original_report_status(monkeypatch):
 
     async def fake_cancel(message_id, connection=None):
         captured["id"] = message_id
-        return dict(ROW)
+        return {key: value for key, value in ROW.items() if key != "content"}
 
     monkeypatch.setattr(store, "cancel_message", fake_cancel)
     response = client.delete(f"/messages/{ROW['id']}")
     assert response.status_code == 200
     assert response.json()["status"] == "info"
+    assert "content" not in response.json()
     assert str(captured["id"]) == ROW["id"]
 
 

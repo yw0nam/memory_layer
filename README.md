@@ -73,10 +73,10 @@ read path, the archive lifecycle, and the storage schema — is documented in
 | `POST` | `/decisions/retire` | retire an active decision of the caller — `scope`, `number`, `reason`; any other state is a 400 |
 | `GET` | `/decisions` | the caller's decisions in a scope, newest number first — `scope`, `status` (`active`, the default, or `all`), `limit` (default 200, max 200); rows hold `number`, `title`, `decided_on`, `status` |
 | `GET` | `/decisions/{number}` | one of the caller's decisions in full — `scope`; with `supersedes`, `superseded_by`, and `retired_reason`; `404` when the caller has no such number in the scope |
-| `POST` | `/messages` | send an addressed message (status `info`, no scope) or, with a `scope` (`repo:<origin>` or `project:<organization>/<project>`), a handoff snapshot (status `in_progress`\|`blocked`\|`completed`) — subject, result, optional `next`/`verification`/`refs`, optional `idempotency_key` and `expires_at`; attributed to the `X-Author` header; rendered to canonical Markdown, rejected past 16 KiB; an identical replay returns 200 |
+| `POST` | `/messages` | send an addressed message (status `info`, no scope) or, with a `scope` (`repo:<origin>` or `project:<organization>/<project>`), a handoff snapshot (status `in_progress`\|`blocked`\|`completed`) — subject, result, optional `next_step`/`verification`/`refs`, optional `idempotency_key` and `expires_at`; attributed to the `X-Author` header; rendered to canonical Markdown, rejected past 16 KiB; an identical replay returns 200 |
 | `GET` | `/messages` | pending, unexpired messages newest-first without a query or embedding call — repeated `namespace`, `purpose`, `scope`, `subject` (case-insensitive substring of the normalized subject), `limit` (default 50, max 100) |
 | `POST` | `/messages/{id}/claim` | claim a pending message at most once — the loser of a race gets 409; a stale superseded or expired id gets 409, an unknown id a 404 |
-| `DELETE` | `/messages/{id}` | cancel a pending message |
+| `DELETE` | `/messages/{id}` | cancel a pending message — the 200 reply is the header row (`id`, `namespace`, `purpose`, `scope`, `subject`, `status`, `author`, `created_at`, `expires_at`), without content |
 | `POST` | `/namespaces` | register a namespace — `name` (`^[a-z0-9_-]{1,64}$`) |
 | `GET` | `/namespaces` | list the registered namespaces |
 | `DELETE` | `/namespaces/{name}` | unregister a namespace with no notes or messages; the reserved `default` namespace cannot be deleted |
