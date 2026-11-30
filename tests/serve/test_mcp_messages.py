@@ -9,7 +9,6 @@ in-process via create_connected_server_and_client_session. No DB, no network.
 from __future__ import annotations
 
 import asyncio
-import inspect
 import json
 
 import httpx
@@ -96,7 +95,7 @@ def test_list_messages_doc_lists_the_exact_public_fields():
     ):
         assert field in description, field
     assert "include_content" not in description
-    assert "include_content" not in inspect.signature(tools.list_messages).parameters
+    assert "include_content" not in tools["list_messages"].inputSchema["properties"]
 
 
 # ---- send_message ----------------------------------------------------------------

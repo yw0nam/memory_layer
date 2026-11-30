@@ -428,7 +428,6 @@ async def list_messages(
     scope: str | None = None,
     subject: str | None = None,
     limit: int = LIST_MESSAGES_DEFAULT_LIMIT,
-    include_content: bool = False,
 ) -> list[dict[str, Any]]:
     """Pending, unexpired messages newest-first as headers; no query and no embedding call."""
     if (
@@ -466,7 +465,7 @@ async def list_messages(
         await ensure_schema_once(conn)
         rows = await conn.fetch(
             f"""
-            SELECT {_PUBLIC_COLUMNS if include_content else _HEADER_COLUMNS}
+            SELECT {_HEADER_COLUMNS}
             FROM "{PG_SCHEMA}".messages
             WHERE {" AND ".join(predicates)}
             ORDER BY created_at DESC, id DESC
