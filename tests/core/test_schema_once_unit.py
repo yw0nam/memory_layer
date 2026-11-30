@@ -18,6 +18,9 @@ class FakeConnection:
     async def execute(self, query, *args):
         self.calls += 1
 
+    async def fetchval(self, query, *args):
+        return "ALTER ROLE memory_ro PASSWORD 'quoted'"
+
 
 @pytest.fixture(autouse=True)
 def _reset_once_state(monkeypatch):
@@ -82,9 +85,10 @@ def test_ensure_schema_itself_runs_every_time_called_directly():
     conn = FakeConnection()
 
     asyncio.run(schema.ensure_schema(conn))
+    first_run = conn.calls
     asyncio.run(schema.ensure_schema(conn))
 
-    assert conn.calls == 2
+    assert first_run > 0 and conn.calls == 2 * first_run
 
 
 def test_ensure_schema_bootstraps_schema_and_vector_before_memory_table():

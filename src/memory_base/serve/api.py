@@ -11,7 +11,7 @@ from starlette.routing import Route
 
 from memory_base.core import db
 from memory_base.core.logger import setup_logging
-from memory_base.serve import health
+from memory_base.serve import health, sql
 from memory_base.serve.access import routes as access_routes
 from memory_base.serve.access.auth import ApiKeyAuthMiddleware
 from memory_base.serve.decisions import routes as decision_routes
@@ -57,6 +57,7 @@ app = Starlette(
         Route("/session_events/search", session_routes.search_route, methods=["GET"]),
         Route("/sessions", session_routes.list_route, methods=["GET"]),
         Route("/sessions/{session_id:path}", session_routes.read_route, methods=["GET"]),
+        Route("/sql", sql.sql_route, methods=["POST"]),
         Route("/namespaces", access_routes.namespaces_create_route, methods=["POST"]),
         Route("/namespaces", access_routes.namespaces_list_route, methods=["GET"]),
         Route("/namespaces/{name}", access_routes.namespaces_delete_route, methods=["DELETE"]),

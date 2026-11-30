@@ -27,6 +27,7 @@ from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 
 from memory_base.core.logger import setup_logging
+from memory_base.serve import sql
 from memory_base.serve.decisions import tools as decision_tools
 from memory_base.serve.messages import tools as message_tools
 from memory_base.serve.notes import tools as note_tools
@@ -143,6 +144,7 @@ mcp.tool()(decision_tools.get_decision)
 mcp.tool()(session_tools.list_sessions)
 mcp.tool()(session_tools.read_session)
 mcp.tool()(session_tools.search_transcript)
+mcp.tool(structured_output=False)(sql.query_sql)
 mcp.tool()(note_tools.archive_notes)
 mcp.tool()(note_tools.delete_notes)
 

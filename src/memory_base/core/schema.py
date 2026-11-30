@@ -1,13 +1,17 @@
-"""Public database schema setup for notes, messages, namespaces, keys, decisions, and session
-events."""
+"""Public database schema setup for notes, messages, namespaces, keys, decisions, session
+events, and the read-only `memory_ro` role."""
 
 from __future__ import annotations
 
 import asyncio
+import secrets
 
 import asyncpg
 
 from memory_base.core.config import EMB_DIM, PG_SCHEMA
+
+# The api runs one process, and each start resets the role's password.
+RO_PASSWORD = secrets.token_urlsafe(32)
 
 
 async def ensure_schema(conn: asyncpg.Connection) -> None:
@@ -111,6 +115,40 @@ async def ensure_schema(conn: asyncpg.Connection) -> None:
           ON {schema}.session_events (author, event_at DESC);
         CREATE INDEX IF NOT EXISTS session_events__content_trgm
           ON {schema}.session_events USING GIN (content gin_trgm_ops);
+        """
+    )
+    await _ensure_readonly_role(conn, schema)
+
+
+async def _ensure_readonly_role(conn: asyncpg.Connection, schema: str) -> None:
+    """Create or reset `memory_ro` to exactly the read grants query_sql relies on."""
+    await conn.execute(
+        """
+        DO $$ BEGIN
+          IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'memory_ro') THEN
+            CREATE ROLE memory_ro LOGIN;
+          END IF;
+        END $$;
+        """
+    )
+    await conn.execute(
+        await conn.fetchval(
+            "SELECT format('ALTER ROLE memory_ro PASSWORD %L', $1::text)", RO_PASSWORD
+        )
+    )
+    await conn.execute(
+        f"""
+        ALTER ROLE memory_ro LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT
+          NOREPLICATION NOBYPASSRLS;
+        ALTER ROLE memory_ro SET default_transaction_read_only = on;
+        ALTER ROLE memory_ro SET statement_timeout = '5s';
+        REVOKE ALL ON ALL TABLES IN SCHEMA {schema} FROM memory_ro;
+        GRANT USAGE ON SCHEMA {schema} TO memory_ro;
+        GRANT SELECT ON {schema}.memory_chunks, {schema}.decisions, {schema}.namespaces,
+          {schema}.session_events TO memory_ro;
+        GRANT SELECT (id, namespace, purpose, scope, subject, subject_key, status, author,
+          created_at, claimed_at, cancelled_at, superseded_at, expires_at)
+          ON {schema}.messages TO memory_ro;
         """
     )
 
