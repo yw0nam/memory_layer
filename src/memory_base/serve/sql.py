@@ -112,6 +112,7 @@ async def sql_route(request: Request) -> JSONResponse:
         asyncpg.PostgresError,
         asyncpg.InterfaceError,
         asyncpg.InternalClientError,
+        OverflowError,
         ValueError,
     ) as exc:
         return error(str(exc))

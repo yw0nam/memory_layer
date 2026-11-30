@@ -30,14 +30,14 @@ agent cannot reach the database directly.
   - nothing on `api_keys`.
   The application adds a 6-second deadline that closes the connection.
 - `ensure_schema` creates `memory_ro` when it is missing and resets it on every run: its
-  attributes, its password, its settings (role-wide and per database), a revoke of every role
+  attributes, its password, its settings (role-wide and for the current database), a revoke of every role
   membership it holds and of every privilege on the schema and its tables, then the grants
   above. A role that gained privileges by hand returns to exactly these.
 - The password of `memory_ro` is derived from the database owner's password in `DB_URL`: an
-  HMAC-SHA256 of `memory_ro` keyed by it. Every process derives the same value, so any process
+  HMAC-SHA256 of `memory_ro` keyed by it, URL-decoded. Every process derives the same value, so any process
   that runs `ensure_schema` (the API, the keys CLI, scripts) sets the same password, and several
-  API processes work side by side. Nothing is stored on disk or in `.env`. A `DB_URL` without a
-  password leaves the role without one, and it cannot log in with a password.
+  API processes work side by side. Nothing is stored on disk or in `.env`. A process whose `DB_URL`
+  has no password leaves the role's password as it is.
 - No existing tool is replaced.
 
 ## Consequences

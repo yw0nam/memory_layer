@@ -6,7 +6,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import hmac
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 import asyncpg
 
@@ -124,7 +124,7 @@ def ro_password() -> str | None:
     owner_password = urlsplit(db_url()).password
     if not owner_password:
         return None
-    return hmac.new(owner_password.encode(), b"memory_ro", hashlib.sha256).hexdigest()
+    return hmac.new(unquote(owner_password).encode(), b"memory_ro", hashlib.sha256).hexdigest()
 
 
 async def _ensure_readonly_role(conn: asyncpg.Connection, schema: str) -> None:
@@ -144,12 +144,13 @@ async def _ensure_readonly_role(conn: asyncpg.Connection, schema: str) -> None:
         END $$;
         """
     )
-    # Every process derives the same password, so any of them may set it; NULL disables login.
-    await conn.execute(
-        await conn.fetchval(
-            "SELECT format('ALTER ROLE memory_ro PASSWORD %L', $1::text)", ro_password()
+    # Every process derives the same password; one without an owner password leaves it alone.
+    if (password := ro_password()) is not None:
+        await conn.execute(
+            await conn.fetchval(
+                "SELECT format('ALTER ROLE memory_ro PASSWORD %L', $1::text)", password
+            )
         )
-    )
     await conn.execute(
         f"""
         ALTER ROLE memory_ro LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT

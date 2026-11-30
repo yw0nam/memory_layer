@@ -32,9 +32,10 @@ ADR-0005 removed went away when the server was narrowed, and it is not restored 
 
 ## Consequences
 
-- Any valid key with the same author reads the record
-  ([ADR-0014](0014-one-kind-of-key-the-server-grants-nothing-beyond-authentication.md)): the
-  author is the only boundary between sessions.
+- Any valid key with the same author reads the record through the session tools
+  ([ADR-0014](0014-one-kind-of-key-the-server-grants-nothing-beyond-authentication.md)), and
+  `query_sql` reads every author's record
+  ([ADR-0018](0018-a-read-only-sql-tool-over-a-dedicated-role.md)).
 - The record holds whatever was in the session, secrets included. A secret in a session is stored
   as text and is not refused.
 - A session is deleted whole through `DELETE /admin/sessions/{session_id}`, which removes the
