@@ -63,9 +63,10 @@ answer; progress or state for the next session goes to send_message. The kind on
 a note and never decides whether it is stored. The server stores a note once it passes
 the validation, credential, and near-duplicate checks, so what is worth keeping is your
 call. Before saving, search_memory the same subject and read_notes the hit you would
-replace; when the new note replaces one, supersede it rather than adding a note that contradicts it, and if other active notes
-state the same stale value, archive them with archive_notes. `shared: true` saves a note
-every agent sees."""
+replace; when the new note replaces one, supersede it rather than adding a note that
+contradicts it, and save it in the namespace of the note it replaces. If other active
+notes state the same stale value, archive them with archive_notes. `shared: true` saves
+a note every agent sees."""
 
 _MESSAGE_LANE = """\
 Messages are an addressed, one-time signal lane beside the notes: never embedded, never

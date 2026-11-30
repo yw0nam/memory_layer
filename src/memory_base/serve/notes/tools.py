@@ -96,7 +96,11 @@ async def save_memory(
         ),
     ],
     supersedes: Annotated[
-        str | None, Field(description="Id of the note this one replaces; that note is archived.")
+        str | None,
+        Field(
+            description="Id of the note this one replaces, in the same namespace; that note is "
+            "archived."
+        ),
     ] = None,
     allow_similar: Annotated[
         bool,
@@ -135,9 +139,10 @@ async def save_memory(
 
     Write `content` in English, standalone, subject first, with absolute dates ("on
     2026-09-30"), at most 1,750 characters; a longer note becomes one note per fact.
-    Before saving, search_memory the same subject; if the new note replaces one, pass
-    `supersedes` and state the previous value, e.g. "20 dozen eggs as of 2023-05 (30 dozen
-    as of 2023-01)".
+    Before saving, search_memory the same subject and read_notes the hit you would replace;
+    if the new note replaces one, pass its id as `supersedes`, save in that note's namespace
+    (read_notes shows it), and state the previous value, e.g. "20 dozen eggs as of 2023-05
+    (30 dozen as of 2023-01)".
 
     `shared: true` puts the note in every agent's default read scope; you stay its author.
     """
