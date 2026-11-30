@@ -139,3 +139,18 @@ def test_session_events_are_numbered_per_author_and_session_with_a_trigram_index
     assert "embedding" not in body
     assert "CREATE EXTENSION IF NOT EXISTS pg_trgm" in sql
     assert "USING GIN (content gin_trgm_ops)" in " ".join(sql.split())
+
+
+def test_the_read_only_password_is_derived_from_the_database_password(monkeypatch):
+    monkeypatch.setenv("DB_URL", "postgresql://memory:first@db:5432/memory_base")
+    first = schema.ro_password()
+    assert first == schema.ro_password()
+    assert re.fullmatch(r"[0-9a-f]{64}", first)
+    assert first != "first"
+    monkeypatch.setenv("DB_URL", "postgresql://memory:second@db:5432/memory_base")
+    assert schema.ro_password() != first
+
+
+def test_a_database_url_without_a_password_derives_none(monkeypatch):
+    monkeypatch.setenv("DB_URL", "postgresql://memory@db:5432/memory_base")
+    assert schema.ro_password() is None

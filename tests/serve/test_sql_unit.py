@@ -81,13 +81,22 @@ def test_more_than_200_rows_are_cut_to_200_and_marked_truncated():
     assert len(reply["rows"]) == 200 and reply["truncated"] is True
 
 
-def test_query_sql_posts_the_statement_to_the_sql_route(monkeypatch):
+REPLY = {"columns": ["n", "s"], "rows": [[1, "한"]], "truncated": False}
+
+
+def test_the_route_answers_503_when_the_database_is_unreachable():
+    response = client.post("/sql", json={"sql": "SELECT 1"})
+    assert response.status_code == 503
+    assert response.json() == {"error": "database unavailable"}
+
+
+def test_query_sql_posts_the_statement_and_returns_compact_json(monkeypatch):
     captured = {}
 
     def handler(request: httpx.Request) -> httpx.Response:
         captured.update(method=request.method, path=request.url.path)
         captured["body"] = json.loads(request.content)
-        return httpx.Response(200, json={"columns": [], "rows": [], "truncated": False})
+        return httpx.Response(200, json=REPLY)
 
     monkeypatch.setattr(
         rest_client,
@@ -96,5 +105,7 @@ def test_query_sql_posts_the_statement_to_the_sql_route(monkeypatch):
             base_url=rest_client.REST_URL, transport=httpx.MockTransport(handler)
         ),
     )
-    asyncio.run(sql.query_sql("SELECT 1"))
+    result = asyncio.run(sql.query_sql("SELECT 1"))
     assert captured == {"method": "POST", "path": "/sql", "body": {"sql": "SELECT 1"}}
+    assert isinstance(result, str) and "\n" not in result
+    assert json.loads(result) == REPLY
