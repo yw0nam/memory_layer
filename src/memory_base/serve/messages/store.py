@@ -520,7 +520,7 @@ async def cancel_message(message_id: uuid.UUID, *, connection=None) -> dict[str,
             WHERE id = $1
               AND claimed_at IS NULL AND cancelled_at IS NULL AND superseded_at IS NULL
               AND (expires_at IS NULL OR expires_at > clock_timestamp())
-            RETURNING {_PUBLIC_COLUMNS}
+            RETURNING {_HEADER_COLUMNS}
             """,
             message_id,
         )

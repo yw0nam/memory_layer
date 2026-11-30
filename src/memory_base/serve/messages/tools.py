@@ -142,8 +142,10 @@ async def claim_message(message_id: str, ctx: Context | None = None) -> dict[str
 async def cancel_message(message_id: str, ctx: Context | None = None) -> dict[str, Any]:
     """Withdraw a pending message the sender no longer wants delivered.
 
-    A 200 is the cancellation; the returned row keeps its report `status`.
-    An unknown id gets a 404; a no-longer-pending one gets a 409.
+    A 200 is the cancellation; it returns the header row (id, namespace, purpose,
+    scope, subject, status, author, created_at, expires_at) without content and
+    keeps its report `status`. An unknown id gets a 404; a no-longer-pending one
+    gets a 409.
     """
     return await rest_client.call(
         "DELETE",
