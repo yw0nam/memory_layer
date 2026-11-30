@@ -579,6 +579,10 @@ def test_next_rules_by_purpose_and_status():
 
 
 def test_next_errors_name_the_next_step_field():
-    for args in (("handoff", "in_progress", None), ("handoff", "completed", "done"), ("message", "info", " ")):
+    for args in (
+        ("handoff", "in_progress", None),
+        ("handoff", "completed", "done"),
+        ("message", "info", " "),
+    ):
         with pytest.raises(ValueError, match="next_step"):
             store.check_next(*args)
