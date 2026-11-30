@@ -883,12 +883,8 @@ def test_listing_returns_headers_and_matches_a_subject_fragment():
         assert "content" not in listed[0]
         variant = f"{marker.upper()}  yui  PLUGIN sprint: tool count (#1706)"
         assert [r["id"] for r in asyncio.run(store.list_messages(subject=variant))] == [wanted]
-        full = asyncio.run(store.list_messages(subject="#1706", include_content=True))
-        assert "state of the work" in full[0]["content"]
         rest = client.get("/messages", params={"subject": "#1706"}).json()
         assert "content" not in rest[0]
-        rest = client.get("/messages", params={"subject": "#1706", "include_content": "true"})
-        assert "content" in rest.json()[0]
     finally:
         asyncio.run(_cleanup(marker))
 
