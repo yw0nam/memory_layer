@@ -147,7 +147,7 @@ def test_send_message_posts_report_fields(monkeypatch):
     assert payload == row
 
 
-def test_send_message_maps_next_step_to_next_and_sends_scope(monkeypatch):
+def test_send_message_maps_next_step_to_the_rest_field_and_sends_scope(monkeypatch):
     captured = {}
     _patch_client(monkeypatch, _capturing_handler(captured))
     asyncio.run(
@@ -160,10 +160,10 @@ def test_send_message_maps_next_step_to_next_and_sends_scope(monkeypatch):
         )
     )
     body = captured["json"]
-    assert body["next"] == "resume the replay"
+    assert body["next_step"] == "resume the replay"
     assert body["scope"] == "repo:github.com/o/r"
     assert body["status"] == "in_progress"
-    assert "next_step" not in body
+    assert "next" not in body
 
 
 def test_send_message_forwards_optional_fields(monkeypatch):

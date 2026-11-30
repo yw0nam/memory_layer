@@ -79,7 +79,7 @@ def _send_handoff(subject, status="in_progress", **overrides):
         "subject": subject,
         "status": status,
         "result": "state of the work",
-        "next": "carry on here",
+        "next_step": "carry on here",
         "scope": "repo:github.com/o/r",
     }
     body.update(overrides)
@@ -407,7 +407,7 @@ def test_completed_handoff_is_delivered_once_and_can_be_reopened():
     marker = f"zzmsg_{uuid.uuid4().hex[:8]}"
     subject = f"{marker} finished"
     try:
-        done = _send_handoff(subject, status="completed", next=None)
+        done = _send_handoff(subject, status="completed", next_step=None)
         assert done.status_code == 201
         done_id = done.json()["id"]
 
@@ -498,7 +498,7 @@ def test_a_second_sender_can_publish_next_snapshot(monkeypatch):
                 "subject": subject,
                 "status": "blocked",
                 "result": "waiting on CI",
-                "next": "retry after green",
+                "next_step": "retry after green",
                 "scope": "repo:github.com/o/r",
                 "namespace": namespace,
             },
@@ -936,7 +936,7 @@ def test_a_handoff_without_expiry_is_stored_null_and_listed_as_pending():
 def test_a_completed_handoff_without_expiry_is_stored_with_a_three_day_expiry():
     marker = f"zzmsg_{uuid.uuid4().hex[:8]}"
     try:
-        done = _send_handoff(f"{marker} finished work", status="completed", next=None)
+        done = _send_handoff(f"{marker} finished work", status="completed", next_step=None)
         assert done.status_code == 201
         remaining = datetime.fromisoformat(done.json()["expires_at"]) - datetime.now(timezone.utc)
         assert timedelta(days=2.9) < remaining <= timedelta(days=3)
