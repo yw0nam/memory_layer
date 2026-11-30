@@ -220,7 +220,7 @@ def check_next(purpose: str, status: str, next_text: Any) -> str | None:
             raise ValueError(f"a {status} handoff requires a nonblank next")
         return None
     if not isinstance(next_text, str) or not next_text.strip():
-        raise ValueError("next must be a non-empty string or null")
+        raise ValueError("next_step must be a non-empty string or null")
     if purpose == "handoff" and status == "completed":
         raise ValueError("a completed handoff must set next to null")
     return next_text
