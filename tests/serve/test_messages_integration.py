@@ -977,6 +977,8 @@ def test_a_handoff_without_expiry_can_be_cancelled():
         message_id = _send_handoff(f"{marker} withdrawn work").json()["id"]
         cancelled = client.delete(f"/messages/{message_id}")
         assert cancelled.status_code == 200
+        assert "content" not in cancelled.json()
+        assert cancelled.json()["status"] == "in_progress"
         assert client.get("/messages", params={"subject": f"{marker} withdrawn work"}).json() == []
     finally:
         asyncio.run(_cleanup(marker))

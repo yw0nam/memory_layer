@@ -177,6 +177,13 @@ def test_listing_selects_headers_only(use):
         asyncio.run(store.list_messages(include_content=True))
 
 
+def test_cancel_returns_headers_without_content(use):
+    conn = use(RecordingConn(lookups=[_row()]))
+    asyncio.run(store.cancel_message(uuid.uuid4()))
+    ((sql, _, _),) = conn.statements
+    assert "content" not in sql
+
+
 def test_purge_covers_every_namespace_but_only_terminal_rows(use):
     conn = use(RecordingConn())
     asyncio.run(store.delete_terminal_messages())
