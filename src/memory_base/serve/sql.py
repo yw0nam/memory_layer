@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import json
 import math
-import secrets
 from typing import Any
 
 import asyncpg
@@ -15,15 +14,14 @@ from starlette.responses import JSONResponse
 
 from memory_base.core import db
 from memory_base.core.config import db_url
-from memory_base.core.schema import ensure_schema_once
+from memory_base.core.schema import ensure_schema_once, ro_password
 from memory_base.serve.common import rest_client
 from memory_base.serve.common.http import error, json_body
 
 MAX_ROWS = 200
 REPLY_CHAR_LIMIT = 50_000
 DEADLINE_SECONDS = 6
-# Lives only in this process; each SQL call sets it on the role before logging in.
-RO_PASSWORD = secrets.token_urlsafe(32)
+FETCH_BATCH = 20
 
 
 def _cell(value: Any) -> Any:
@@ -37,19 +35,19 @@ def _cell(value: Any) -> Any:
     return str(value)
 
 
-def _size(value: Any) -> int:
+def _compact(value: Any) -> str:
     # Matches the JSONResponse rendering, so the cap measures what is sent.
-    return len(json.dumps(value, ensure_ascii=False, separators=(",", ":")))
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
 
 def build_reply(columns: list[str], rows: list[Any]) -> dict[str, Any]:
     """The reply for fetched rows: at most MAX_ROWS rows and REPLY_CHAR_LIMIT chars in all."""
     truncated = len(rows) > MAX_ROWS
     kept: list[list[Any]] = []
-    size = _size({"columns": columns, "rows": [], "truncated": False})
+    size = len(_compact({"columns": columns, "rows": [], "truncated": False}))
     for row in rows[:MAX_ROWS]:
         cells = [_cell(value) for value in row]
-        size += _size(cells) + (1 if kept else 0)
+        size += len(_compact(cells)) + (1 if kept else 0)
         if size > REPLY_CHAR_LIMIT:
             if not kept:
                 raise ValueError(
@@ -64,21 +62,24 @@ def build_reply(columns: list[str], rows: list[Any]) -> dict[str, Any]:
 async def _fetch(sql: str) -> dict[str, Any]:
     async with db.acquire() as owner:
         await ensure_schema_once(owner)
-        await owner.execute(
-            await owner.fetchval(
-                "SELECT format('ALTER ROLE memory_ro PASSWORD %L', $1::text)", RO_PASSWORD
-            )
-        )
-    conn = await asyncpg.connect(db_url(), user="memory_ro", password=RO_PASSWORD)
+    conn = await asyncpg.connect(db_url(), user="memory_ro", password=ro_password())
     try:
         async with conn.transaction(readonly=True):
             stmt = await conn.prepare(sql)
             columns = [attribute.name for attribute in stmt.get_attributes()]
             cursor = await stmt.cursor()
-            rows = await cursor.fetch(MAX_ROWS + 1)
+            rows: list[Any] = []
+            # shortcut: a single huge value is still loaded whole; bound column width in SQL if that ever matters.
+            while True:
+                wanted = min(FETCH_BATCH, MAX_ROWS + 1 - len(rows))
+                batch = await cursor.fetch(wanted)
+                rows.extend(batch)
+                reply = build_reply(columns, rows)
+                if reply["truncated"] or len(batch) < wanted:
+                    break
     finally:
         conn.terminate()
-    return build_reply(columns, rows)
+    return reply
 
 
 async def run_readonly(sql: str) -> dict[str, Any]:
@@ -103,17 +104,26 @@ async def sql_route(request: Request) -> JSONResponse:
         return error("sql must be a non-empty string")
     try:
         return JSONResponse(await run_readonly(sql))
-    except (asyncpg.PostgresError, TimeoutError, ValueError) as exc:
+    except TimeoutError as exc:
+        return error(str(exc))
+    except (OSError, asyncpg.PostgresConnectionError, asyncpg.CannotConnectNowError):
+        return error("database unavailable", 503)
+    except (
+        asyncpg.PostgresError,
+        asyncpg.InterfaceError,
+        asyncpg.InternalClientError,
+        ValueError,
+    ) as exc:
         return error(str(exc))
 
 
-async def query_sql(sql: str, ctx: Context | None = None) -> dict[str, Any]:
+async def query_sql(sql: str, ctx: Context | None = None) -> str:
     """Run one read-only SQL statement on the memory store.
 
     For counts, joins and checks the other tools cannot answer; prefer the dedicated tools
     for single reads. Limits: 5 s per statement, at most 200 rows and 50,000 characters
-    per reply; `truncated` is true when rows were left out. Writes, DDL and more than one
-    statement are refused.
+    per reply; `truncated` is true when rows were left out. Data writes, DDL and more than
+    one statement are refused. The reply is compact JSON: {columns, rows, truncated}.
 
     Not author-scoped: it reads every author's notes and session records, secrets in
     transcripts included.
@@ -131,6 +141,7 @@ async def query_sql(sql: str, ctx: Context | None = None) -> dict[str, Any]:
     - session_events: author, session_id, seq, role, content, tool_name, tool_use_id,
       event_at, repo, host, cwd.
     """
-    return await rest_client.call(
+    reply = await rest_client.call(
         "POST", "/sql", json={"sql": sql}, headers=rest_client.auth_headers(ctx)
     )
+    return _compact(reply)

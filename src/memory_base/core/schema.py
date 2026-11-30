@@ -4,10 +4,13 @@ events, and the read-only `memory_ro` role."""
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import hmac
+from urllib.parse import urlsplit
 
 import asyncpg
 
-from memory_base.core.config import EMB_DIM, PG_SCHEMA
+from memory_base.core.config import EMB_DIM, PG_SCHEMA, db_url
 
 
 async def ensure_schema(conn: asyncpg.Connection) -> None:
@@ -116,11 +119,18 @@ async def ensure_schema(conn: asyncpg.Connection) -> None:
     await _ensure_readonly_role(conn, schema)
 
 
+def ro_password() -> str | None:
+    """The `memory_ro` password: an HMAC of the owner's DB_URL password; None when it has none."""
+    owner_password = urlsplit(db_url()).password
+    if not owner_password:
+        return None
+    return hmac.new(owner_password.encode(), b"memory_ro", hashlib.sha256).hexdigest()
+
+
 async def _ensure_readonly_role(conn: asyncpg.Connection, schema: str) -> None:
     """Create or reset `memory_ro` to exactly the read grants query_sql relies on."""
-    # No password here: the api sets it before each SQL call, so other processes never change it.
     await conn.execute(
-        f"""
+        """
         DO $$ DECLARE m record; BEGIN
           IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'memory_ro') THEN
             CREATE ROLE memory_ro LOGIN;
@@ -130,13 +140,26 @@ async def _ensure_readonly_role(conn: asyncpg.Connection, schema: str) -> None:
           LOOP
             EXECUTE format('REVOKE %s FROM memory_ro GRANTED BY %s', m.role, m.grantor);
           END LOOP;
+          EXECUTE format('ALTER ROLE memory_ro IN DATABASE %I RESET ALL', current_database());
         END $$;
+        """
+    )
+    # Every process derives the same password, so any of them may set it; NULL disables login.
+    await conn.execute(
+        await conn.fetchval(
+            "SELECT format('ALTER ROLE memory_ro PASSWORD %L', $1::text)", ro_password()
+        )
+    )
+    await conn.execute(
+        f"""
         ALTER ROLE memory_ro LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT
           NOREPLICATION NOBYPASSRLS;
+        ALTER ROLE memory_ro RESET ALL;
         ALTER ROLE memory_ro SET default_transaction_read_only = on;
         ALTER ROLE memory_ro SET statement_timeout = '5s';
         ALTER ROLE memory_ro SET search_path = {schema}, public;
         REVOKE ALL ON ALL TABLES IN SCHEMA {schema} FROM memory_ro;
+        REVOKE ALL ON SCHEMA {schema} FROM memory_ro;
         GRANT USAGE ON SCHEMA {schema} TO memory_ro;
         GRANT SELECT ON {schema}.memory_chunks, {schema}.decisions, {schema}.namespaces,
           {schema}.session_events TO memory_ro;
