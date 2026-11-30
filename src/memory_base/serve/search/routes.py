@@ -18,14 +18,13 @@ from memory_base.serve.common.http import error
 from memory_base.serve.common.http import json_body
 from memory_base.serve.common.http import note_scope
 from memory_base.serve.decisions.store import repo_scope
-from memory_base.serve.notes.store import note_date
+from memory_base.serve.notes.store import note_date, note_title
 from memory_base.serve.search import recall
 
 LOGGER = logging.getLogger(__name__)
 # Beyond this a query is a pasted payload, not a question: it costs embedder and BM25
 # work no ranking can use.
 MAX_QUERY_CHARS = 2000
-MAX_BUDGET_TOKENS = 32000
 RECALL_MAX_QUERY_CHARS = 4000
 RECALL_MAX_TOP_K = 5
 RECALL_FIELDS = frozenset({"query", "scope", "notes", "decisions"})
@@ -36,12 +35,11 @@ def hit_to_dict(hit: Hit) -> dict[str, Any]:
     """Convert a search hit into a JSON-serializable response object."""
     out: dict[str, Any] = {
         "id": hit.meta["id"],
+        "title": note_title(hit.text),
         "kind": hit.meta["kind"],
         "tags": hit.meta["tags"],
-        "ref": hit.ref,
         "date": note_date(hit.meta["occurred_at"], hit.ts),
         "score": hit.score,
-        "text": hit.text,
     }
     if hit.meta.get("archived"):
         out["archived"] = True
@@ -80,14 +78,6 @@ async def search_route(request: Request) -> JSONResponse:
         if not 0 <= min_score <= 1:
             return error("min_score must be a number between 0 and 1")
 
-    budget_tokens = body.get("budget_tokens")
-    if "budget_tokens" in body and (
-        isinstance(budget_tokens, bool)
-        or not isinstance(budget_tokens, int)
-        or not 1 <= budget_tokens <= MAX_BUDGET_TOKENS
-    ):
-        return error(f"budget_tokens must be an integer between 1 and {MAX_BUDGET_TOKENS}")
-
     # Explicit null is a caller error distinct from an omitted key; search() sees
     # only the resolved value and cannot tell the two apart, so this stays here.
     if "tags" in body and body["tags"] is None:
@@ -116,14 +106,10 @@ async def search_route(request: Request) -> JSONResponse:
             options["authors"] = authors
         if visible_to is not None:
             options["visible_to"] = visible_to
-        if budget_tokens is not None:
-            options["budget_tokens"] = budget_tokens
         if requested_namespaces is not None:
             options["namespaces"] = requested_namespaces
         started = time.monotonic()
-        hits = await search(query, **options)
-        if budget_tokens is None:
-            hits = hits[:top_k]
+        hits = (await search(query, **options))[:top_k]
     except UpstreamUnavailable as exc:
         cause = exc.__cause__
         LOGGER.warning(

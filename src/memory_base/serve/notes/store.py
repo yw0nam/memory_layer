@@ -27,6 +27,7 @@ from memory_base.serve.access.namespaces import DEFAULT_NAMESPACE
 
 
 NOTE_MAX_CHARS = 1750
+TITLE_MAX_CHARS = 160
 NOTE_KINDS = ("personal", "work")
 NOTE_SIMILAR_THRESHOLD = float(os.getenv("NOTE_SIMILAR_THRESHOLD", "0.85"))
 LIST_NOTES_DEFAULT_LIMIT = 50
@@ -39,6 +40,15 @@ def note_date(occurred_at: float | None, ts_last_active: float) -> str:
     """The day the remembered event happened when recorded, else the day it was saved."""
     ts = ts_last_active if occurred_at is None else occurred_at
     return datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%Y-%m-%d")
+
+
+def note_title(text: str) -> str:
+    """The note's first non-empty line, whitespace collapsed, cut at a space within the limit."""
+    title = " ".join(next((line for line in text.splitlines() if line.strip()), "").split())
+    if len(title) <= TITLE_MAX_CHARS:
+        return title
+    cut = title.rfind(" ", 0, TITLE_MAX_CHARS + 1)
+    return title[: cut if cut > 0 else TITLE_MAX_CHARS] + "…"
 
 
 class SimilarNotesError(ValueError):
