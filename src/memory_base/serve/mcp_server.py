@@ -44,6 +44,8 @@ message lane for one-time signals between sessions (never embedded, never search
 
 Read first. Before starting a task or answering from recall, search_memory for earlier
 notes on the subject — arriving without them is this server's most common misuse.
+Search hits are headers (id, title, date, tags); read_notes returns the full text of the
+ones you need.
 Decisions made with the owner live apart from notes, in the per-repository decision lane:
 list_decisions and get_decision read them; record_decision and retire_decision change them
 only when the owner asks.
@@ -60,10 +62,11 @@ work), "work" for work knowledge that code, version control, and the tracker can
 answer; progress or state for the next session goes to send_message. The kind only labels
 a note and never decides whether it is stored. The server stores a note once it passes
 the validation, credential, and near-duplicate checks, so what is worth keeping is your
-call. Before saving, search_memory the same subject; when the new note replaces one,
-supersede it rather than adding a note that contradicts it, and if other active notes
-state the same stale value, archive them with archive_notes. `shared: true` saves a note
-every agent sees."""
+call. Before saving, search_memory the same subject and read_notes the hit you would
+replace; when the new note replaces one, supersede it rather than adding a note that
+contradicts it, and save it in the namespace of the note it replaces. If other active
+notes state the same stale value, archive them with archive_notes. `shared: true` saves
+a note every agent sees."""
 
 _MESSAGE_LANE = """\
 Messages are an addressed, one-time signal lane beside the notes: never embedded, never
@@ -127,6 +130,7 @@ mcp = FastMCP(
 
 mcp.tool()(search_tools.search_memory)
 mcp.tool()(note_tools.list_notes)
+mcp.tool()(note_tools.read_notes)
 mcp.tool()(note_tools.save_memory)
 mcp.tool()(message_tools.send_message)
 mcp.tool()(message_tools.list_messages)

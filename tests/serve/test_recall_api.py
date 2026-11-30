@@ -76,11 +76,9 @@ def test_notes_and_decisions_are_returned_as_separate_scored_lists(fakes):
         "number": 3,
         "title": "title 3",
         "decided_on": "2026-05-01",
-        "decision": "decision 3",
-        "why": "why 3",
-        "links": [],
         "score": 0.95,
     }
+    assert "text" not in body["notes"][0] and body["notes"][0]["title"] == "note a"
     assert body["errors"] == []
 
 

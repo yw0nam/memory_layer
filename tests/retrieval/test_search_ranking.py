@@ -109,18 +109,15 @@ def test_an_old_memory_with_a_strong_vector_rank_reaches_the_reranker(run_search
     assert hits[0].meta["id"] == "old-note"
 
 
-@pytest.mark.parametrize(("options", "reranked"), [({}, 20), ({"budget_tokens": 10**9}, 40)])
-def test_a_top_k_search_reranks_twenty_fused_candidates_and_a_budget_search_forty(
-    run_search, options, reranked
-):
+def test_a_search_reranks_twenty_fused_candidates(run_search):
     now = time.time()
     rows = [memory_row(f"cand-{i:02d}", now - i * 60) for i in range(45)]
     reranker = FakeReranker({})
 
-    run_search(FakeConn(memory_vec=rows), reranker, **options)
+    run_search(FakeConn(memory_vec=rows), reranker)
 
-    assert len(reranker.documents) == reranked
-    assert all(any(f"cand-{i:02d} body" in d for d in reranker.documents) for i in range(reranked))
+    assert len(reranker.documents) == 20
+    assert all(any(f"cand-{i:02d} body" in d for d in reranker.documents) for i in range(20))
 
 
 def test_the_multiplicative_age_decay_is_gone():
@@ -129,7 +126,7 @@ def test_the_multiplicative_age_decay_is_gone():
     assert not hasattr(search, "_decay_targets")
 
 
-# ---- token-budget packing --------------------------------------------------
+# ---- rerank top and score floor --------------------------------------------------
 
 
 def _scored_rows(count: int, chars: int) -> tuple[list[dict], dict[str, float]]:
@@ -138,39 +135,12 @@ def _scored_rows(count: int, chars: int) -> tuple[list[dict], dict[str, float]]:
         memory_row(f"note-{i:02d}", now - i * 60, f"note-{i:02d} " + "x" * (chars - 8))
         for i in range(count)
     ]
-    # Every other hit scores below MIN_SCORE, which budget mode ignores.
+    # Every other hit scores below MIN_SCORE.
     scores = {f"note-{i:02d}": 0.9 - i * 0.01 - (0.8 if i % 2 else 0.0) for i in range(count)}
     return rows, scores
 
 
-def test_a_budget_returns_more_than_ten_short_hits_in_reranked_order(run_search):
-    rows, scores = _scored_rows(15, 40)
-    reranker = FakeReranker(scores)
-
-    hits = run_search(FakeConn(memory_vec=rows), reranker, budget_tokens=1000, min_score=0.5)
-
-    assert len(hits) == 15 > search.RERANK_TOP
-    assert [h.rerank_score for h in hits] == sorted(scores.values(), reverse=True)
-
-
-def test_a_budget_stops_before_the_hit_that_would_exceed_it(run_search):
-    rows, scores = _scored_rows(6, 400)
-
-    hits = run_search(FakeConn(memory_vec=rows), FakeReranker(scores), budget_tokens=250)
-
-    assert [h.meta["id"] for h in hits] == ["note-00", "note-02"]
-    assert sum(search.estimate_tokens(h) for h in hits) <= 250
-
-
-def test_the_token_estimate_is_a_quarter_of_the_characters_and_at_least_one():
-    hit = search.Hit(ref="r", text="x" * 41, ts=0.0)
-    empty = search.Hit(ref="r", text="", ts=0.0)
-
-    assert search.estimate_tokens(hit) == 10
-    assert search.estimate_tokens(empty) == 1
-
-
-def test_without_a_budget_rerank_top_and_the_floor_still_apply(run_search):
+def test_rerank_top_and_the_floor_apply(run_search):
     rows, scores = _scored_rows(15, 40)
 
     hits = run_search(FakeConn(memory_vec=rows), FakeReranker(scores))

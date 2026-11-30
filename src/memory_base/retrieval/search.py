@@ -25,7 +25,6 @@ from memory_base.core.config import (
 RRF_K = 60
 CANDIDATES_PER_SIGNAL = 50
 FUSED_TOP = 20
-BUDGET_FUSED_TOP = 40
 RERANK_TOP = 10
 SEARCH_KINDS = ("personal", "work")
 RERANK_TEXT_LIMIT = 4000
@@ -335,24 +334,6 @@ def _apply_min_score(hits: list[Hit], min_score: float | None, rerank: bool) -> 
     return [h for h in hits if h.score >= floor]
 
 
-def estimate_tokens(hit: Hit) -> int:
-    """Token estimate of what a hit returns: its text."""
-    # ponytail: chars/4, no tokenizer dependency.
-    return max(1, len(hit.text) // 4)
-
-
-def _pack_budget(hits: list[Hit], budget_tokens: int) -> list[Hit]:
-    """Hits in rank order until the next one would push the estimate past the budget."""
-    packed: list[Hit] = []
-    used = 0
-    for h in hits:
-        used += estimate_tokens(h)
-        if used > budget_tokens:
-            break
-        packed.append(h)
-    return packed
-
-
 def rerank_payload(model: str, query: str, texts: list[str]) -> dict:
     """Build the /rerank request body, templated for Qwen3 rerankers."""
     truncated = [text[:RERANK_TEXT_LIMIT] for text in texts]
@@ -438,15 +419,8 @@ async def search(
     min_score: float | None = None,
     authors: list[str] | None = None,
     visible_to: str | None = None,
-    budget_tokens: int | None = None,
 ) -> list[Hit]:
-    """Return ranked note hits.
-
-    Without budget_tokens: the top RERANK_TOP of FUSED_TOP reranked candidates, above the
-    score floor.
-    With it: BUDGET_FUSED_TOP candidates in reranked order until the token estimate
-    of the returned text would exceed the budget; the floor and RERANK_TOP do not apply.
-    """
+    """Return ranked note hits: the top RERANK_TOP of FUSED_TOP reranked candidates, above the score floor."""
     kind, tags, since_ts, until_ts = validate_search_options(kind, tags, since, until, authors)
     namespaces = normalize_namespaces(namespaces)
 
@@ -466,13 +440,7 @@ async def search(
             authors=authors,
             visible_to=visible_to,
         )
-    hits = sorted(hits, key=lambda h: h.rrf, reverse=True)[
-        : FUSED_TOP if budget_tokens is None else BUDGET_FUSED_TOP
-    ]
+    hits = sorted(hits, key=lambda h: h.rrf, reverse=True)[:FUSED_TOP]
     if rerank:
         hits = await _rerank(query, hits)
-    if budget_tokens is None:
-        hits = _apply_min_score(hits[:RERANK_TOP] if rerank else hits, min_score, rerank)
-    else:
-        hits = _pack_budget(hits, budget_tokens)
-    return hits
+    return _apply_min_score(hits[:RERANK_TOP] if rerank else hits, min_score, rerank)

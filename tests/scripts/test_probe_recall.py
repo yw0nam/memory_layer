@@ -108,7 +108,8 @@ def test_hook_output_parser_reads_decision_and_note_headers():
         "<memory-recall>\nMemory recall: data.\n\n"
         "Related recorded decisions (titles only; read one with get_decision):\n"
         "D-12 Keep lanes apart (2026-01-05)\nD-3 Another (2026-01-06)\n\n"
-        "Note 4f2a-91 (2026-02-01; tags: a, b)\nsome tip\n</memory-recall>"
+        "Related notes (titles only; read one with read_notes):\n"
+        "Note 4f2a-91 Keep the lanes apart (2026-02-01; tags: a, b)\n</memory-recall>"
     )
     stdout = json.dumps(
         {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": context}}
@@ -131,7 +132,7 @@ def test_seed_notes_copies_each_note_with_allow_similar_and_prints_counts_only(m
         {
             "id": "1",
             "kind": "work",
-            "text": "secret one",
+            "title": "secret one",
             "tags": ["t"],
             "namespace": "default",
             "date": "2026-01-02",
@@ -139,7 +140,7 @@ def test_seed_notes_copies_each_note_with_allow_similar_and_prints_counts_only(m
         {
             "id": "2",
             "kind": "personal",
-            "text": "secret two",
+            "title": "secret two",
             "tags": ["u"],
             "namespace": "default",
             "date": "2026-01-03",
@@ -153,6 +154,8 @@ def test_seed_notes_copies_each_note_with_allow_similar_and_prints_counts_only(m
     def fake_rest(url, *, api_key, author, payload=None):
         calls.append((url, payload))
         keys.append(api_key)
+        if "/notes/read" in url:
+            return [{**row, "text": row["title"]} for row in listing]
         if payload is None:
             return listing
         if payload["content"] == "secret two":
@@ -164,7 +167,8 @@ def test_seed_notes_copies_each_note_with_allow_similar_and_prints_counts_only(m
         probe.main(["seed-notes", "--from", "http://a/", "--to", "http://b"]) == 1
     )  # one note failed
     assert calls[0][0] == "http://a/notes?limit=200"
-    first = calls[1]
+    assert calls[1][0] == "http://a/notes/read?id=1&id=2"
+    first = calls[2]
     assert first[0] == "http://b/save_memory"
     assert first[1] == {
         "content": "secret one",
@@ -174,8 +178,8 @@ def test_seed_notes_copies_each_note_with_allow_similar_and_prints_counts_only(m
         "occurred_at": "2026-01-02",
         "allow_similar": True,
     }
-    assert calls[2][1]["shared"] is True
-    assert keys == ["k", "target-key", "target-key"]
+    assert calls[3][1]["shared"] is True
+    assert keys == ["k", "k", "target-key", "target-key"]
     out = capsys.readouterr().out
     assert "copied 1" in out and "failed 1" in out and "secret" not in out
 
@@ -208,12 +212,14 @@ def test_seed_notes_needs_the_target_key_from_the_environment(monkeypatch):
 
 def test_seed_notes_warns_when_a_full_page_came_back(monkeypatch, capsys):
     _seed_env(monkeypatch)
-    note = {"text": "t", "kind": "work", "tags": [], "namespace": "default", "date": "2026-01-02"}
-    monkeypatch.setattr(
-        probe,
-        "rest",
-        lambda url, *, api_key, author, payload=None: [note] * 200 if payload is None else {},
-    )
+    note = {"id": "n", "kind": "work", "tags": [], "namespace": "default", "date": "2026-01-02"}
+
+    def fake_rest(url, *, api_key, author, payload=None):
+        if "/notes/read" in url:
+            return [{**note, "text": "t"}] * url.count("id=")
+        return [note] * 200 if payload is None else {}
+
+    monkeypatch.setattr(probe, "rest", fake_rest)
 
     assert probe.main(["seed-notes", "--from", "http://a", "--to", "http://b"]) == 0
     captured = capsys.readouterr()

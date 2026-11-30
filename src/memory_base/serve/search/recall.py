@@ -33,4 +33,7 @@ async def recall_decisions(
     scored = [{**row, "score": score} for row, score in zip(rows, scores, strict=True)]
     kept = [row for row in scored if row["score"] >= min_score]
     kept.sort(key=lambda row: (-row["score"], -row["number"]))
-    return kept[:top_k]
+    return [
+        {key: row[key] for key in ("number", "title", "decided_on", "score")}
+        for row in kept[:top_k]
+    ]

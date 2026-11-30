@@ -22,7 +22,6 @@ async def _search(
     until: str | None = None,
     min_score: float | None = None,
     author: AuthorScope = None,
-    budget_tokens: int | None = None,
     ctx: Context | None = None,
 ) -> list[dict[str, Any]]:
     body: dict[str, Any] = {"query": query, "top_k": top_k}
@@ -42,8 +41,6 @@ async def _search(
         body["min_score"] = min_score
     if author is not None:
         body["author"] = author
-    if budget_tokens is not None:
-        body["budget_tokens"] = budget_tokens
     return await rest_client.call(
         "POST",
         "/search",
@@ -63,17 +60,17 @@ async def search_memory(
     until: str | None = None,
     min_score: float | None = None,
     author: Annotated[AuthorScope, Field(description=AUTHOR_SCOPE_DESCRIPTION)] = None,
-    budget_tokens: int | None = None,
     ctx: Context | None = None,
 ) -> list[dict[str, Any]]:
     """Search stored notes for the given query.
 
     Use this for questions about saved notes; a repository's decisions are read with
     `list_decisions` and `get_decision`. Returns up to
-    `top_k` hits sorted by relevance; without `budget_tokens` the reranked results are
-    capped at 10 before `top_k` applies, so a `top_k` above 10 still returns at most 10
-    hits. Each hit has ref, date (YYYY-MM-DD), score, and text: the note in full, never
-    cut in the response (bounded when written, up to 1750 chars).
+    `top_k` hits sorted by relevance; the reranked results are capped at 10 before
+    `top_k` applies, so a `top_k` above 10 still returns at most 10 hits. Each hit has
+    id, title (the note's first line), date (YYYY-MM-DD), score, kind and tags, plus
+    author, shared, supersedes and archived when set; it has no text, so `read_notes`
+    returns the full text of the hits you need.
 
     Archived memory is excluded by default. Set `include_archived` only when the
     question is explicitly about superseded or historical content; the rows it
@@ -93,11 +90,6 @@ async def search_memory(
 
     Hits scoring below `min_score` are dropped (default 0.25 on the 0-1 rerank
     relevance scale; pass 0 to disable).
-
-    `budget_tokens` (1-32000) switches to budget packing: hits come back in rerank
-    order until their estimated size (characters / 4) would
-    exceed the budget, and `top_k` and `min_score` are ignored. Use it for
-    questions whose answer spans several notes.
     """
     return await _search(
         query,
@@ -110,6 +102,5 @@ async def search_memory(
         until=until,
         min_score=min_score,
         author=author,
-        budget_tokens=budget_tokens,
         ctx=ctx,
     )

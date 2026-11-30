@@ -134,6 +134,20 @@ def test_search_memory_forwards_the_author_filter(monkeypatch):
     assert captured["json"]["author"] == "natsume"
 
 
+def test_read_notes_gets_notes_read_with_repeated_ids(monkeypatch):
+    captured = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["path"] = request.url.path
+        captured["params"] = request.url.params.multi_items()
+        return httpx.Response(200, json=[])
+
+    _patch_client(monkeypatch, handler)
+    asyncio.run(note_tools.read_notes(["note:a", "note:b"]))
+    assert captured["path"] == "/notes/read"
+    assert captured["params"] == [("id", "note:a"), ("id", "note:b")]
+
+
 def test_list_notes_forwards_the_author_filter(monkeypatch):
     captured = {}
 
@@ -182,18 +196,6 @@ def test_search_memory_forwards_min_score(monkeypatch):
     assert captured["json"]["min_score"] == 0.3
 
 
-def test_search_memory_forwards_budget_tokens(monkeypatch):
-    captured = {}
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        captured["json"] = json.loads(request.content)
-        return httpx.Response(200, json=[])
-
-    _patch_client(monkeypatch, handler)
-    asyncio.run(search_tools.search_memory(query="burst gate", budget_tokens=4000))
-    assert captured["json"]["budget_tokens"] == 4000
-
-
 def test_a_json_error_without_an_error_key_names_the_status(monkeypatch):
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(400, json={"detail": "bad request"})
@@ -204,7 +206,7 @@ def test_a_json_error_without_an_error_key_names_the_status(monkeypatch):
 
 
 def test_search_returns_rest_response_body_unmodified(monkeypatch):
-    hits = [{"ref": "save_memory", "date": "2026-01-01", "score": 0.9, "text": "x"}]
+    hits = [{"id": "n1", "title": "x", "date": "2026-01-01", "score": 0.9}]
 
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json=hits)

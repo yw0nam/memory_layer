@@ -113,6 +113,19 @@ async def list_route(request: Request) -> JSONResponse:
     return JSONResponse(rows)
 
 
+async def read_route(request: Request) -> JSONResponse:
+    """The full text of 1 to 5 agent notes by id, whatever their author or namespace."""
+    requested = request.query_params.getlist("id")
+    if not 1 <= len(requested) <= store.READ_NOTES_MAX_IDS:
+        return error(f"id must be given 1 to {store.READ_NOTES_MAX_IDS} times")
+    ids = list(dict.fromkeys(requested))
+    rows = await store.read_notes(ids)
+    found = {row["id"] for row in rows}
+    if missing := [note_id for note_id in ids if note_id not in found]:
+        return error(f"no agent notes: {', '.join(missing)}", 404)
+    return JSONResponse(rows)
+
+
 async def delete_route(request: Request) -> JSONResponse:
     """Preview or delete selected agent notes."""
     try:

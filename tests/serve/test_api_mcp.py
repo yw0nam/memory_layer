@@ -35,9 +35,8 @@ def _hit(text="hello", rrf=0.5, rerank_score=None, meta=None):
 def test_hit_to_dict_basic_fields():
     d = search_routes.hit_to_dict(_hit(text="body", rrf=0.4, rerank_score=0.8))
     assert d["id"] == MEMORY_META["id"]
-    assert d["ref"] == "save_memory"
+    assert d["title"] == "body"
     assert d["score"] == 0.8  # prefers rerank_score over rrf
-    assert d["text"] == "body"
     assert "date" in d and len(d["date"]) == 10  # YYYY-MM-DD
 
 
@@ -45,8 +44,10 @@ def test_hit_to_dict_falls_back_to_rrf_when_no_rerank_score():
     assert search_routes.hit_to_dict(_hit(rrf=0.4))["score"] == 0.4
 
 
-def test_hit_to_dict_returns_the_text_whole():
-    assert len(search_routes.hit_to_dict(_hit(text="n" * 4000))["text"]) == 4000
+def test_hit_to_dict_carries_a_header_and_no_text_or_ref():
+    d = search_routes.hit_to_dict(_hit(text="first line\n" + "n" * 4000))
+    assert d["title"] == "first line"
+    assert "text" not in d and "ref" not in d
 
 
 def test_hit_to_dict_marks_archived_hits():

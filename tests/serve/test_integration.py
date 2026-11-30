@@ -130,5 +130,5 @@ def test_mcp_search_memory_tool_real_call_returns_expected_schema(rest_in_proces
     payload = result.structuredContent["result"]
     assert len(payload) >= 1
     for item in payload:
-        for key in ("id", "kind", "ref", "date", "score", "text"):
+        for key in ("id", "kind", "title", "date", "score"):
             assert key in item

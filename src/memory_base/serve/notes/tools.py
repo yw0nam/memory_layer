@@ -28,10 +28,10 @@ async def list_notes(
     every note carrying a tag (e.g. loading preference notes at
     session start), or every note saved in a time window ("what was saved last
     week"). Works without the embedding backend. Returns up to `limit` notes
-    (default 50, max 200) newest-first, each with id, kind, text (truncated to
-    2000 chars), tags, author, namespace, and date (YYYY-MM-DD), plus the
-    lineage it records: `supersedes`, `archived_by`, and `replaced_by` (the note that
-    superseded it).
+    (default 50, max 200) newest-first, each with id, kind, title (the note's first
+    line), tags, author, namespace, and date (YYYY-MM-DD), plus the lineage it records:
+    `supersedes`, `archived_by`, and `replaced_by` (the note that superseded it). A row
+    has no text; `read_notes` reads it.
 
     `tags` matches notes carrying any of the given tags. `kind` is "personal" or
     "work". `since`/`until` are ISO 8601 dates or datetimes (a bare date
@@ -61,6 +61,23 @@ async def list_notes(
     )
 
 
+async def read_notes(ids: list[str], ctx: Context | None = None) -> list[dict[str, Any]]:
+    """Read 1 to 5 notes by id, in the order given.
+
+    Each note has the `list_notes` fields (id, kind, title, tags, author, namespace, date,
+    lineage) plus its full text, and no score. It reads any note by id, whatever its author
+    or namespace, while search and list keep their author scope; an archived note comes back
+    with "archived": true and its lineage. Use it on the hits you act on, and on the note you
+    are about to supersede.
+    """
+    return await rest_client.call(
+        "GET",
+        "/notes/read",
+        params=[("id", note_id) for note_id in ids],
+        headers=rest_client.auth_headers(ctx),
+    )
+
+
 async def save_memory(
     content: str,
     tags: Annotated[
@@ -79,7 +96,11 @@ async def save_memory(
         ),
     ],
     supersedes: Annotated[
-        str | None, Field(description="Id of the note this one replaces; that note is archived.")
+        str | None,
+        Field(
+            description="Id of the note this one replaces, in the same namespace; that note is "
+            "archived."
+        ),
     ] = None,
     allow_similar: Annotated[
         bool,
@@ -118,9 +139,10 @@ async def save_memory(
 
     Write `content` in English, standalone, subject first, with absolute dates ("on
     2026-09-30"), at most 1,750 characters; a longer note becomes one note per fact.
-    Before saving, search_memory the same subject; if the new note replaces one, pass
-    `supersedes` and state the previous value, e.g. "20 dozen eggs as of 2023-05 (30 dozen
-    as of 2023-01)".
+    Before saving, search_memory the same subject and read_notes the hit you would replace;
+    if the new note replaces one, pass its id as `supersedes`, save in that note's namespace
+    (read_notes shows it), and state the previous value, e.g. "20 dozen eggs as of 2023-05
+    (30 dozen as of 2023-01)".
 
     `shared: true` puts the note in every agent's default read scope; you stay its author.
     """

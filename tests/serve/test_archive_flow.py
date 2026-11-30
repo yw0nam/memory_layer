@@ -3,6 +3,7 @@
 Seeds synthetic rows directly via asyncpg, then drives the real REST app through:
 
     /admin/archive (dry-run -> confirm) -> /search default vs include_archived
+    -> /notes/read of the archived note -> a supersede across a namespace
     -> /admin/notes/delete (dry-run -> confirm)
 
 Every seeded row is deleted in ``finally`` regardless of outcome.
@@ -47,13 +48,14 @@ async def _seed_row(
     chunk_kind: str = "work",
     source_type: str = "agent_note",
     author: str = "claude-code",
+    namespace: str = "default",
 ) -> None:
     await conn.execute(
         f"""
         INSERT INTO "{PG_SCHEMA}".memory_chunks
           (id, source_type, source_ref, chunk_kind, session_id, content_raw,
-           distilled, embedding, ts_last_active, metadata)
-        VALUES ($1,$6,'save_memory',$5,$1,$2,$2,$3::halfvec,$4,
+           distilled, embedding, ts_last_active, namespace, metadata)
+        VALUES ($1,$6,'save_memory',$5,$1,$2,$2,$3::halfvec,$4,$8,
                 jsonb_build_object('author', $7::text))
         ON CONFLICT (id) DO NOTHING
         """,
@@ -64,6 +66,7 @@ async def _seed_row(
         chunk_kind,
         source_type,
         author,
+        namespace,
     )
 
 
@@ -73,6 +76,15 @@ async def _delete_rows(ids: list[str]) -> None:
         await conn.execute(
             f'DELETE FROM "{PG_SCHEMA}".memory_chunks WHERE id = ANY($1::text[])', ids
         )
+    finally:
+        await conn.close()
+
+
+async def _drop_namespace(name: str) -> None:
+    conn = await asyncpg.connect(db_url())
+    try:
+        await conn.execute(f'DELETE FROM "{PG_SCHEMA}".memory_chunks WHERE namespace = $1', name)
+        await conn.execute(f'DELETE FROM "{PG_SCHEMA}".namespaces WHERE name = $1', name)
     finally:
         await conn.close()
 
@@ -102,6 +114,8 @@ def test_full_archive_and_note_lifecycle():
     now_real = time.time()
     token = f"zzzarchiveflow{int(now_real)}"
     old_id = f"archiveflow-old-{int(now_real)}"
+    ns = f"archiveflow-{int(now_real)}"
+    ns_id = f"archiveflow-ns-{int(now_real)}"
 
     # Natural prose, not keyword soup: the reranker scores answer-like text and
     # buries non-informative token strings even on a verbatim match.
@@ -110,6 +124,12 @@ def test_full_archive_and_note_lifecycle():
         f"keeping them out of default search while include_archived still returns them."
     )
 
+    content_ns = (
+        f"The {token} release window was Thursday, recorded outside the default namespace "
+        f"so a supersede has to save in the namespace read_notes reports."
+    )
+    content_ns_new = f"The {token} release window moved to Friday, replacing the Thursday window."
+
     async def _seed_all() -> None:
         # A real embedding keeps the row inside the RRF candidate cut of full retrieval.
         old_vec = await embed_text(VllmEmbedder(), content_old)
@@ -117,9 +137,18 @@ def test_full_archive_and_note_lifecycle():
         try:
             await ensure_schema(conn)
             await _seed_row(conn, old_id, content_old, old_vec, now_real)
+            await conn.execute(
+                f"""INSERT INTO "{PG_SCHEMA}".namespaces (name, created_at) VALUES ($1, $2)
+                    ON CONFLICT (name) DO NOTHING""",
+                ns,
+                now_real,
+            )
+            ns_vec = await embed_text(VllmEmbedder(), content_ns)
+            await _seed_row(conn, ns_id, content_ns, ns_vec, now_real, namespace=ns)
         finally:
             await conn.close()
 
+    new_ids: list[str] = []
     asyncio.run(_delete_rows([old_id]))
     asyncio.run(_seed_all())
     try:
@@ -137,7 +166,7 @@ def test_full_archive_and_note_lifecycle():
         # ---- default /search excludes archived rows; include_archived brings back ----
         default_search = client.post("/search", json={"query": content_old, "top_k": 20})
         assert default_search.status_code == 200
-        assert not any(token in h["text"] for h in default_search.json())
+        assert not any(h["id"] == old_id for h in default_search.json())
 
         archived_search = client.post(
             "/search",
@@ -148,11 +177,38 @@ def test_full_archive_and_note_lifecycle():
             },
         )
         assert archived_search.status_code == 200
-        archived_hits = [h for h in archived_search.json() if token in h["text"]]
+        archived_hits = [h for h in archived_search.json() if h["id"] == old_id]
         assert archived_hits
         # Only the token rows are asserted on: a lived-in database legitimately
         # returns other archived rows in an include_archived search.
         assert all(h.get("archived") is True for h in archived_hits)
+
+        # ---- read_notes: the archived note comes back whole with its lineage ----
+        read = client.get("/notes/read", params={"id": old_id})
+        assert read.status_code == 200
+        [archived_note] = read.json()
+        assert archived_note["archived"] is True
+        assert archived_note["archived_by"] == "claude-code"
+        assert token in archived_note["text"]
+
+        # ---- a note outside `default` is superseded by a save in the namespace read_notes reports ----
+        [outside] = client.get("/notes/read", params={"id": ns_id}).json()
+        assert outside["namespace"] == ns
+        saved = client.post(
+            "/save_memory",
+            json={
+                "content": content_ns_new,
+                "kind": "work",
+                "tags": ["archiveflow"],
+                "namespace": outside["namespace"],
+                "supersedes": ns_id,
+            },
+        )
+        assert saved.status_code == 200, saved.text
+        new_ids.append(saved.json()["id"])
+        [replaced] = client.get("/notes/read", params={"id": ns_id}).json()
+        assert replaced["archived"] is True
+        assert replaced["replaced_by"] == saved.json()["id"]
 
         # ---- /admin/notes/delete: dry-run then confirm removes it ----
         delete_dry = client.post("/admin/notes/delete", json={"ids": [old_id]})
@@ -164,4 +220,5 @@ def test_full_archive_and_note_lifecycle():
         assert delete_confirm.json() == {"deleted": 1}
         assert asyncio.run(_row_count(old_id)) == 0
     finally:
-        asyncio.run(_delete_rows([old_id]))
+        asyncio.run(_delete_rows([old_id, *new_ids]))
+        asyncio.run(_drop_namespace(ns))

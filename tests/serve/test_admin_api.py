@@ -274,6 +274,21 @@ def test_rows_by_ids_reports_archived_by(monkeypatch):
     assert rows[0]["archived_by"] == "natsume"
 
 
+def test_notes_by_ids_previews_a_header_and_no_text(monkeypatch):
+    row = {
+        "id": "note:a",
+        "text": "Gate\nbody",
+        "ts_last_active": 1_700_000_000.0,
+        "occurred_at": None,
+        "archived_at": None,
+    }
+    conn = RecordingConnection(rows=[row])
+    _patch_admin_conn(monkeypatch, conn)
+    assert asyncio.run(curation.notes_by_ids(["note:a"])) == [
+        {"id": "note:a", "title": "Gate", "date": "2023-11-14", "archived": False}
+    ]
+
+
 # ---- POST /search include_archived ------------------------------------------
 
 

@@ -12,7 +12,7 @@ The unit of storage and retrieval — one embedded, independently searchable pie
 _Avoid_: record, entry, item
 
 **Note**:
-An agent-authored memory, distilled by the agent before it arrives rather than extracted from a file.
+An agent-authored memory, distilled by the agent before it arrives rather than extracted from a file. A note's title is its first line, cut at 160 chars.
 _Avoid_: memo, observation
 
 **Kind**:

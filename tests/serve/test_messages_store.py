@@ -168,13 +168,13 @@ def test_listing_filters_on_the_canonical_scope_and_subject_key(use):
     assert "strpos(subject_key, $3) > 0" in sql
 
 
-def test_listing_selects_content_only_when_asked(use):
+def test_listing_selects_headers_only(use):
     conn = use(RecordingConn())
     asyncio.run(store.list_messages())
-    asyncio.run(store.list_messages(include_content=True))
-    headers_sql, full_sql = (sql.split(" FROM ")[0] for sql, _, _ in conn.statements)
-    assert "content" not in headers_sql
-    assert "content" in full_sql
+    ((sql, _, _),) = conn.statements
+    assert "content" not in sql.split(" FROM ")[0]
+    with pytest.raises(TypeError):
+        asyncio.run(store.list_messages(include_content=True))
 
 
 def test_purge_covers_every_namespace_but_only_terminal_rows(use):
