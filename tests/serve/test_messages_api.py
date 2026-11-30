@@ -287,12 +287,13 @@ def test_cancel_returns_the_row_with_its_original_report_status(monkeypatch):
 
     async def fake_cancel(message_id, connection=None):
         captured["id"] = message_id
-        return dict(ROW)
+        return {key: value for key, value in ROW.items() if key != "content"}
 
     monkeypatch.setattr(store, "cancel_message", fake_cancel)
     response = client.delete(f"/messages/{ROW['id']}")
     assert response.status_code == 200
     assert response.json()["status"] == "info"
+    assert "content" not in response.json()
     assert str(captured["id"]) == ROW["id"]
 
 
