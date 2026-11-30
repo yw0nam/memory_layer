@@ -43,9 +43,13 @@ def note_date(occurred_at: float | None, ts_last_active: float) -> str:
     return datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%Y-%m-%d")
 
 
+def _first_line(text: str) -> str:
+    return " ".join(next((line for line in text.splitlines() if line.strip()), "").split())
+
+
 def note_title(text: str) -> str:
     """The note's first non-empty line, whitespace collapsed, cut at a space within the limit."""
-    title = " ".join(next((line for line in text.splitlines() if line.strip()), "").split())
+    title = _first_line(text)
     if len(title) <= TITLE_MAX_CHARS:
         return title
     cut = title.rfind(" ", 0, TITLE_MAX_CHARS + 1)
@@ -129,6 +133,11 @@ def build_note_row(
         raise ValueError("content must not be empty")
     if len(content) > NOTE_MAX_CHARS:
         raise ValueError(f"content exceeds {NOTE_MAX_CHARS} chars")
+    if len(_first_line(content)) > TITLE_MAX_CHARS:
+        raise ValueError(
+            f"the first line exceeds {TITLE_MAX_CHARS} chars: it is the note's title, so put the"
+            " subject, date and source on a short first line and the details on the lines below"
+        )
     if kind not in NOTE_KINDS:
         raise ValueError(f"kind must be one of {NOTE_KINDS}")
     if not author:

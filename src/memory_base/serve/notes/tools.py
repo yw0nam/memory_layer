@@ -138,7 +138,9 @@ async def save_memory(
     yourself.
 
     Write `content` in English, standalone, subject first, with absolute dates ("on
-    2026-09-30"), at most 1,750 characters; a longer note becomes one note per fact.
+    2026-09-30"), at most 1,750 characters; a longer note becomes one note per fact. The first
+    line is the note's title: the subject, date and source in at most 160 characters, with
+    the details on the lines below.
     Before saving, search_memory the same subject and read_notes the hit you would replace;
     if the new note replaces one, pass its id as `supersedes`, save in that note's namespace
     (read_notes shows it), and state the previous value, e.g. "20 dozen eggs as of 2023-05

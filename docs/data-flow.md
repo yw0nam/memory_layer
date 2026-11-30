@@ -9,7 +9,7 @@ How notes and messages enter the store, how it comes back out, and where it land
 POST /save_memory
    │
    ▼
- validate ≤1750
+ validate ≤1750, first line ≤160
  kind ∈ personal|work
    │
    ▼
