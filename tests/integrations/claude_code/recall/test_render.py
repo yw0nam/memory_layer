@@ -100,3 +100,23 @@ def test_a_note_line_that_does_not_fit_leaves_no_notes_header():
 
 def test_no_hits_render_nothing():
     assert render.render([], [], SCOPE) == ("", [])
+
+
+def _title_filling(room):
+    """A note title whose block is exactly `room` chars: the header plus one line."""
+    fixed = len(render.NOTES_HEADER) + 1 + len("Note n1  (2026-11-01; tags: blender)")
+    return "z" * (room - fixed)
+
+
+def test_the_fence_never_exceeds_its_limit_with_or_without_decisions():
+    room = render.MAX_CHARS - len(render.HEAD) - len(render.TAIL) - 2
+    context, keys = render.render([], [_note("n1", _title_filling(room))], SCOPE)
+    assert len(context) <= render.MAX_CHARS
+    assert keys in (["n1"], [])
+
+    decided, _ = render.render([_decision(1)], [], SCOPE)
+    decisions_len = len(decided) - len(render.HEAD) - len(render.TAIL) - 4
+    context, _ = render.render(
+        [_decision(1)], [_note("n1", _title_filling(room - decisions_len - 2))], SCOPE
+    )
+    assert len(context) <= render.MAX_CHARS
