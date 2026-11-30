@@ -20,19 +20,20 @@ agent cannot reach the database directly.
   inside a read-only transaction. Rows come from one fetch of at most 201 rows; a reply holds at
   most 200 rows and 50,000 characters, and `truncated` is true when rows were left out.
 - The database enforces the access, not the application: `memory_ro` has
-  `default_transaction_read_only = on`, `statement_timeout = '5s'`, no inheritance, and only these
-  grants:
+  `default_transaction_read_only = on`, `statement_timeout = '5s'`, a `search_path` of the
+  `memory` schema and `public`, no inheritance, no role memberships, and only these grants:
   - `SELECT` on `memory_chunks`, `decisions`, `namespaces`, and `session_events`;
   - `SELECT` on every column of `messages` except `content`, `sender_key`, and `idempotency_key`;
   - nothing on `api_keys`.
   The application adds a 6-second deadline that closes the connection.
 - `ensure_schema` creates `memory_ro` when it is missing and resets it on every run: its
-  attributes, its settings, a revoke of every table privilege in the schema, then the grants
-  above. A role that gained privileges by hand returns to exactly these.
-- The password of `memory_ro` lives only in the API process memory. The process generates it at
-  start and sets it through `ensure_schema`, quoted by Postgres. No secret for the role is stored
-  on disk or in `.env`. This relies on the API running one process (uvicorn without `--workers`,
-  as `docker-compose.yml` runs it).
+  attributes, its settings, a revoke of every role membership it holds and of every table
+  privilege in the schema, then the grants above. A role that gained privileges by hand returns
+  to exactly these. `ensure_schema` sets no password.
+- The password of `memory_ro` lives only in the API process memory. The SQL feature generates it
+  when the process starts, and the API sets it on the role, quoted by Postgres, before each SQL
+  call. Other processes that run `ensure_schema` never change it. No secret for the role is
+  stored on disk or in `.env`.
 - No existing tool is replaced.
 
 ## Consequences
@@ -50,6 +51,3 @@ agent cannot reach the database directly.
   `idempotency_key` stay unreadable. The lifecycle timestamps are readable, because finding
   pending rows needs them. The exact size of a message body is not available.
 - `api_keys` is never readable.
-- Each start of the API resets the password. Another process that runs `ensure_schema` on the
-  same database, such as `memory_base.serve.access.keys`, sets its own password, and `query_sql`
-  fails to log in until the API restarts.
