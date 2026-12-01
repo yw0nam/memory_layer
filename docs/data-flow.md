@@ -184,48 +184,6 @@ text is read with `get_decision`.
 A lane that fails is named in `errors` and the other lane still answers; when every lane
 fails the response is a 503. Without `scope` the decisions list is empty.
 
-## Prompt recall (client side)
-
-The UserPromptSubmit hook makes the `/recall` call above for each prompt and shows what the session
-has not seen yet. This section is what the client builds and does with the reply.
-
-```
-previous assistant text (Stop tail file, else transcript) + prompt
-   │  query: last 200 chars of previous, blank line, prompt; fences removed, prompt ≤ 2000 chars
-   ▼
- POST /recall   notes top_k 5 min 0.5 · decisions top_k 5 min 0.7 · scope
-   │  reply by 2.5 s after the hook starts; a later one counts as unavailable
-   ▼
- drop the keys this session was already shown
-   ▼
- decisions[:3] (titles) → notes[:3] (titles) → one <memory-recall> fence of at most 2000 chars
-   ▼
- stdout hookSpecificOutput.additionalContext
- session shown set += keys shown · recall.log += one line
-```
-
-- **Query.** The Stop hook keeps the last 1500 characters of the assistant's last message in the
-  session's tail file, a file local to the plugin data directory that is replaced each turn and
-  never sent to the server. Without that file, the hook takes the last assistant text of the
-  transcript, scanning its last 256 KiB. The query takes the last 200 characters of that text, so
-  it is at most 2202 characters. A prompt that starts with `/`, is
-  empty once fences are removed, or is under 20 characters with no previous text makes no call.
-- **Request.** One `POST /recall`, with `scope` only when the origin is portable; without it the
-  server returns no decisions. The hook does not re-score: the server applies `min_score`.
-- **Deadline.** The call waits until 2.5 seconds after the hook starts. The process exits at 3.0
-  seconds whatever it is doing, and the `hooks.json` timeout is 4 seconds. A failed or late call
-  shows nothing and logs `errors=unavailable`.
-- **Dedup.** The shown set holds `decision:<scope>#<number>` keys and note ids in
-  `sessions/<session>.json` under the plugin data directory. Shown items are removed before the caps,
-  so the next-ranked ones take their place. SessionStart clears the set and the tail file on `clear`
-  and `compact`.
-- **Render.** The decisions are one block of titles only: a header line saying to read one with
-  `get_decision`, then `D-<number> <title> (<decided_on>)` per decision, with no decision text. The
-  notes are one block: a header line saying to read one with `read_notes`, then one line per note,
-  `Note <id> <title> (<date>; tags: <tags>)`, with no note text. The decisions block comes whole
-  or not at all; note lines are whole and in order, the first one that does not fit ends the
-  list, and the block shows only with at least one line. The fence counts its own header and footer.
-
 ## Decision lane (`/decisions`)
 
 `memory.decisions` holds the numbered decisions of one repository, keyed by
@@ -334,8 +292,8 @@ and <n> more: list_decisions
 ```
 
 The handoff lines are the first ten open handoffs of `GET /messages?purpose=handoff`, out of the
-first 100 fetched; the completed count covers those 100. The decision lines are the newest 50 of
-`GET /decisions` (active decisions, 200 fetched); `and <n> more` counts the fetched rows past 50.
+first 100 fetched; the completed count covers those 100. The decision lines are the newest 10 of
+`GET /decisions` (active decisions, 200 fetched); `and <n> more` counts the fetched rows past 10.
 A repository without a portable `origin` remote prints nothing. A failed fetch drops only its own
 block, and the scope line still prints. Subjects and decision titles have their memory-context and
 memory-recall tags defused to `[memory-context]` and `[memory-recall]`. The hook claims nothing and
