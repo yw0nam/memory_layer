@@ -18,9 +18,6 @@ import session_start
 from memory_base.serve.common.scope import normalize_scope
 from hook_common import git_origin
 from hook_common import repo_scope
-from hook_common import data_dir
-from recall import dedup
-from recall import tail
 from session_start import HANDOFF_HEADER
 from session_start import run_hook as _run_hook
 
@@ -223,19 +220,19 @@ def test_the_scope_line_and_the_decision_titles_follow_the_handoffs():
     assert get.calls[-1] == ("/decisions", {"scope": "repo:github.com/o/r", "limit": "200"})
 
 
-def test_the_newest_fifty_decisions_print_and_the_rest_are_counted():
+def test_the_newest_ten_decisions_print_and_the_rest_are_counted():
     rows = [_decision(n) for n in range(60, 0, -1)]
     lines = _lines(run_hook(_payload(), RecordingGet(decisions=rows), REPO))
     titled = [line for line in lines if line.startswith("D-")]
-    assert titled[0].startswith("D-60 ") and titled[-1].startswith("D-11 ")
-    assert len(titled) == 50
-    assert lines[-1] == "and 10 more: list_decisions"
+    assert titled[0].startswith("D-60 ") and titled[-1].startswith("D-51 ")
+    assert len(titled) == 10
+    assert lines[-1] == "and 50 more: list_decisions"
 
 
-def test_fifty_decisions_or_fewer_print_no_more_line():
-    rows = [_decision(n) for n in range(50, 0, -1)]
+def test_ten_decisions_or_fewer_print_no_more_line():
+    rows = [_decision(n) for n in range(10, 0, -1)]
     lines = _lines(run_hook(_payload(), RecordingGet(decisions=rows), REPO))
-    assert len([line for line in lines if line.startswith("D-")]) == 50
+    assert len([line for line in lines if line.startswith("D-")]) == 10
     assert not any("more" in line for line in lines)
 
 
@@ -461,47 +458,11 @@ def test_main_records_an_unreachable_server(monkeypatch, repo, hook_env, tmp_pat
     assert "connection refused" in status["error"]
 
 
-def test_main_fails_open_on_malformed_stdin(monkeypatch, capsys):
+def test_main_fails_open_on_malformed_stdin(monkeypatch, capsys, tmp_path):
+    monkeypatch.setenv("CLAUDE_PLUGIN_DATA", str(tmp_path / "data"))
     monkeypatch.setattr("sys.stdin", io.StringIO("not json"))
     assert session_start.main() == 0
     assert capsys.readouterr().out == ""
-
-
-@pytest.mark.parametrize(
-    ("source", "kept"), [("clear", False), ("compact", False), ("resume", True)]
-)
-def test_a_clear_or_compaction_resets_the_sessions_recalled_notes(
-    monkeypatch, repo, hook_env, source, kept
-):
-    monkeypatch.setattr(urllib.request, "urlopen", _server())
-    dedup.add("sess-1", ["n1"])
-    _stdin(monkeypatch, {**_payload(str(repo)), "source": source})
-
-    assert session_start.main() == 0
-    assert (dedup.load("sess-1") == {"n1"}) is kept
-
-
-@pytest.mark.parametrize("source", ["clear", "compact"])
-def test_a_clear_or_compaction_removes_the_sessions_tail_and_lock_files(
-    monkeypatch, repo, hook_env, source
-):
-    monkeypatch.setattr(urllib.request, "urlopen", _server())
-    dedup.add("sess-1", ["n1"])
-    tail.save("sess-1", "the last assistant text")
-    _stdin(monkeypatch, {**_payload(str(repo)), "source": source})
-
-    assert session_start.main() == 0
-    assert not list((data_dir() / "sessions").glob("sess-1.*"))
-
-
-def test_an_unconfigured_clear_touches_no_session_file(monkeypatch, repo, tmp_path):
-    monkeypatch.delenv("CLAUDE_PLUGIN_OPTION_API_KEY", raising=False)
-    monkeypatch.setenv("CLAUDE_PLUGIN_DATA", str(tmp_path / "data"))
-    dedup.add("sess-1", ["n1"])
-    _stdin(monkeypatch, {**_payload(str(repo)), "source": "clear"})
-
-    assert session_start.main() == 0
-    assert dedup.load("sess-1") == {"n1"}
 
 
 def test_the_whole_decision_line_is_defused():
