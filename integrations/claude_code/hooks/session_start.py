@@ -10,7 +10,6 @@ fail-open: exit 0. Stdlib only.
 from __future__ import annotations
 
 import json
-import shutil
 import sys
 from datetime import datetime
 from datetime import timezone
@@ -111,18 +110,8 @@ def _write_status(cfg: Config, reachable: bool, error: str | None) -> None:
     (data_dir() / "status.json").write_text(json.dumps(status, indent=2))
 
 
-def _remove_old_recall_files() -> None:
-    # shortcut: removes the recall files of plugin 0.9 and older on every start; delete once no install runs 0.9.
-    try:
-        shutil.rmtree(data_dir() / "sessions", ignore_errors=True)
-        (data_dir() / "recall.log").unlink(missing_ok=True)
-    except OSError:
-        pass
-
-
 def main() -> int:
     try:
-        _remove_old_recall_files()
         payload = json.load(sys.stdin)
         cfg = Config.from_env()
         if not cfg.configured:

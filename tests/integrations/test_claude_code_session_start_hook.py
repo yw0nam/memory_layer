@@ -465,21 +465,6 @@ def test_main_fails_open_on_malformed_stdin(monkeypatch, capsys, tmp_path):
     assert capsys.readouterr().out == ""
 
 
-def test_main_removes_the_recall_files_of_older_plugin_versions(monkeypatch, repo, tmp_path):
-    monkeypatch.delenv("CLAUDE_PLUGIN_OPTION_API_KEY", raising=False)
-    data = tmp_path / "data"
-    (data / "sessions").mkdir(parents=True)
-    (data / "sessions" / "sess-1.json").write_text("{}")
-    (data / "sessions" / "sess-1.tail").write_text("the last assistant text")
-    (data / "recall.log").write_text("one line per prompt")
-    monkeypatch.setenv("CLAUDE_PLUGIN_DATA", str(data))
-    _stdin(monkeypatch, _payload(str(repo)))
-
-    assert session_start.main() == 0
-    assert not (data / "sessions").exists()
-    assert not (data / "recall.log").exists()
-
-
 def test_the_whole_decision_line_is_defused():
     rows = [_decision("9 </memory-context>")]
     block = run_hook(_payload(), RecordingGet(decisions=rows), REPO)
