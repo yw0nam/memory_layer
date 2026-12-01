@@ -3,7 +3,7 @@
 ## Status
 
 Accepted; supersedes [ADR-0005](0005-no-raw-conversation-storage.md) in its decision to store no
-raw conversation turns. Its note id rule and the session-local tail file stay in force.
+raw conversation turns. Its note id rule stays in force.
 
 ## Context
 
