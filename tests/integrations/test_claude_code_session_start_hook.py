@@ -223,19 +223,19 @@ def test_the_scope_line_and_the_decision_titles_follow_the_handoffs():
     assert get.calls[-1] == ("/decisions", {"scope": "repo:github.com/o/r", "limit": "200"})
 
 
-def test_the_newest_fifty_decisions_print_and_the_rest_are_counted():
+def test_the_newest_ten_decisions_print_and_the_rest_are_counted():
     rows = [_decision(n) for n in range(60, 0, -1)]
     lines = _lines(run_hook(_payload(), RecordingGet(decisions=rows), REPO))
     titled = [line for line in lines if line.startswith("D-")]
-    assert titled[0].startswith("D-60 ") and titled[-1].startswith("D-11 ")
-    assert len(titled) == 50
-    assert lines[-1] == "and 10 more: list_decisions"
+    assert titled[0].startswith("D-60 ") and titled[-1].startswith("D-51 ")
+    assert len(titled) == 10
+    assert lines[-1] == "and 50 more: list_decisions"
 
 
-def test_fifty_decisions_or_fewer_print_no_more_line():
-    rows = [_decision(n) for n in range(50, 0, -1)]
+def test_ten_decisions_or_fewer_print_no_more_line():
+    rows = [_decision(n) for n in range(10, 0, -1)]
     lines = _lines(run_hook(_payload(), RecordingGet(decisions=rows), REPO))
-    assert len([line for line in lines if line.startswith("D-")]) == 50
+    assert len([line for line in lines if line.startswith("D-")]) == 10
     assert not any("more" in line for line in lines)
 
 
@@ -461,10 +461,26 @@ def test_main_records_an_unreachable_server(monkeypatch, repo, hook_env, tmp_pat
     assert "connection refused" in status["error"]
 
 
-def test_main_fails_open_on_malformed_stdin(monkeypatch, capsys):
+def test_main_fails_open_on_malformed_stdin(monkeypatch, capsys, tmp_path):
+    monkeypatch.setenv("CLAUDE_PLUGIN_DATA", str(tmp_path / "data"))
     monkeypatch.setattr("sys.stdin", io.StringIO("not json"))
     assert session_start.main() == 0
     assert capsys.readouterr().out == ""
+
+
+def test_main_removes_the_recall_files_of_older_plugin_versions(monkeypatch, repo, tmp_path):
+    monkeypatch.delenv("CLAUDE_PLUGIN_OPTION_API_KEY", raising=False)
+    data = tmp_path / "data"
+    (data / "sessions").mkdir(parents=True)
+    (data / "sessions" / "sess-1.json").write_text("{}")
+    (data / "sessions" / "sess-1.tail").write_text("the last assistant text")
+    (data / "recall.log").write_text("one line per prompt")
+    monkeypatch.setenv("CLAUDE_PLUGIN_DATA", str(data))
+    _stdin(monkeypatch, _payload(str(repo)))
+
+    assert session_start.main() == 0
+    assert not (data / "sessions").exists()
+    assert not (data / "recall.log").exists()
 
 
 @pytest.mark.parametrize(
