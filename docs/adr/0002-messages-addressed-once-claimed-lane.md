@@ -9,6 +9,9 @@ Access statements superseded by ADR-0014.
 The lifecycle timestamps are readable through `query_sql`, an exception to the response rule
 recorded in [ADR-0018](0018-a-read-only-sql-tool-over-a-dedicated-role.md).
 
+The MCP instructions it names as drawing the message/note line are removed by
+[ADR-0019](0019-no-server-instructions.md).
+
 ## Context
 
 The note content gate refuses progress reports, tracker-artefact restatements, and

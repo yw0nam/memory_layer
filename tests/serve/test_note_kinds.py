@@ -25,7 +25,6 @@ from starlette.testclient import TestClient
 from memory_base.core.config import PG_SCHEMA, db_url
 from memory_base.serve import api, mcp_server
 from memory_base.serve.common import rest_client
-from memory_base.serve.mcp_server import SERVER_INSTRUCTIONS
 from memory_base.serve.notes import store, tools
 from memory_base.serve.notes.store import (
     build_note_row,
@@ -34,7 +33,7 @@ from memory_base.serve.notes.store import (
 
 NOW = 1_700_000_000.0
 KIND_ERROR = "kind must be one of ('personal', 'work')"
-DESCRIPTION_LIMIT = 2048  # a client that shows a tool description or the instructions cuts here
+DESCRIPTION_LIMIT = 2048  # a client that shows a tool description cuts here
 
 client = TestClient(api.app, headers={"X-API-Key": "test-key", "X-Author": "claude-code"})
 
@@ -245,37 +244,6 @@ def test_save_tool_summary_fits_a_tool_catalog():
 def test_every_tool_description_fits_what_a_client_shows():
     lengths = {name: len(tool.description or "") for name, tool in _tools().items()}
     assert max(lengths.values()) <= DESCRIPTION_LIMIT, lengths
-
-
-def test_the_write_policy_fits_what_a_client_shows_of_the_instructions():
-    assert (
-        SERVER_INSTRUCTIONS.index(mcp_server._WRITE_POLICY) + len(mcp_server._WRITE_POLICY)
-        <= DESCRIPTION_LIMIT
-    )
-
-
-def test_server_instructions_name_the_save_tool_and_the_kind_as_a_label():
-    flat = " ".join(SERVER_INSTRUCTIONS.split())
-    for anchor in (
-        "save_memory",
-        "send_message",
-        "Write rarely.",
-        "a moment they shared with you, even during work",
-        "The kind only labels a note and never decides whether it is stored.",
-    ):
-        assert anchor in flat
-    for stale in (
-        "save_personal_memory",
-        "save_work_memory",
-        "the other save tool",
-        "at most once",
-    ):
-        assert stale not in flat
-
-
-def test_server_instructions_carry_no_per_job_criteria():
-    for stale in ("a reproduced bug", "non-obvious environment fact", "allow_restatement"):
-        assert stale not in SERVER_INSTRUCTIONS
 
 
 # ---- integration: real DB + embedder --------------------------------------------
