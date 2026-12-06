@@ -77,9 +77,9 @@ with HTTP 409. Prose that quotes a literal
 
 A note is stored exactly as written — the server never rewrites one and writes no notes
 itself, and no chat model judges its content. What is worth keeping is the writing
-agent's call, guided by the `save_memory` description; the
-server applies only deterministic checks: validation, the credential scan, the
-near-duplicate refusal, and supersede. A note landing next to active notes above
+agent's call, guided by the `save_memory` description; the server applies only
+deterministic checks: validation, the credential scan, the near-duplicate refusal, and
+supersede. A note landing next to active notes above
 `NOTE_SIMILAR_THRESHOLD` cosine is refused with HTTP 409 listing them, unless `supersedes`
 names one of them or `allow_similar` is set; an accepted override records the neighbours'
 ids in `metadata.similar_ack`. The response carries `similar[]` either way. A prior-note
