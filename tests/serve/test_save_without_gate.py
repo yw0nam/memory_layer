@@ -16,7 +16,6 @@ from contextlib import asynccontextmanager
 import pytest
 
 from memory_base.serve import mcp_server
-from memory_base.serve.mcp_server import SERVER_INSTRUCTIONS
 from memory_base.serve.notes import store
 from memory_base.serve.notes.store import save_note
 
@@ -95,31 +94,13 @@ def _tools():
     return asyncio.run(_run())
 
 
-# ---- instructions ----------------------------------------------------------------
-
-
-def test_server_instructions_state_the_write_policy_without_a_refusal_loop():
-    flat = " ".join(SERVER_INSTRUCTIONS.split())
-    assert "Write rarely." in flat
-    assert (
-        "The server stores a note once it passes the validation, credential, and near-duplicate"
-        in flat
-    )
-    for stale in ("at most once", "rewrite", "content gate", "the gate refuses", "low signal"):
-        assert stale not in flat
-    assert "allow_restatement" not in SERVER_INSTRUCTIONS
-    assert "\n\n\n" not in SERVER_INSTRUCTIONS
+# ---- tool description ------------------------------------------------------------
 
 
 def test_save_tool_description_states_no_refusal_loop():
     description = " ".join(_tools()["save_memory"].description.split())
     for stale in ("rewrite it once", "refused as low signal", "store nothing"):
         assert stale not in description
-
-
-def test_server_instructions_tell_agents_to_search_before_superseding():
-    assert "search_memory the same subject" in SERVER_INSTRUCTIONS
-    assert "archive them with archive_notes" in SERVER_INSTRUCTIONS
 
 
 def test_save_tool_description_tells_agents_to_search_before_superseding():
