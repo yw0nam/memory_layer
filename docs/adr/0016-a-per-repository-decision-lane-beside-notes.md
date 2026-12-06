@@ -3,7 +3,8 @@
 ## Status
 
 Accepted; supersedes the clause of [ADR-0010](0010-save-policy-a-minimal-default.md) that
-a work decision keeps its reason as a note.
+a work decision keeps its reason as a note. The server instructions it names beside the tool
+descriptions are removed by [ADR-0019](0019-no-server-instructions.md).
 
 ## Context
 

@@ -77,7 +77,7 @@ with HTTP 409. Prose that quotes a literal
 
 A note is stored exactly as written — the server never rewrites one and writes no notes
 itself, and no chat model judges its content. What is worth keeping is the writing
-agent's call, guided by the `save_memory` description and the server instructions; the
+agent's call, guided by the `save_memory` description; the
 server applies only deterministic checks: validation, the credential scan, the
 near-duplicate refusal, and supersede. A note landing next to active notes above
 `NOTE_SIMILAR_THRESHOLD` cosine is refused with HTTP 409 listing them, unless `supersedes`
@@ -217,8 +217,8 @@ replaced), `superseded_by`, `retired_reason`, and `created_at`. A number the cal
 have in the scope is a 404. Another author's decisions are never returned.
 
 Superseded and retired decisions stay in the table as history; no route deletes one. The
-server does not judge when to write: the tool descriptions and the server instructions
-limit recording, superseding, and retiring to the owner's request.
+server does not judge when to write: the tool descriptions limit recording, superseding,
+and retiring to the owner's request.
 
 ## Read path — messages (`GET /messages`, claim, cancel)
 

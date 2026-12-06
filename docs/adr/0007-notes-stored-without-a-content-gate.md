@@ -2,7 +2,8 @@
 
 ## Status
 
-Accepted
+Accepted; the server instructions it names as guidance are removed by
+[ADR-0019](0019-no-server-instructions.md).
 
 ## Context
 

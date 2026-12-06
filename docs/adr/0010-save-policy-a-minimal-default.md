@@ -3,7 +3,8 @@
 ## Status
 
 Accepted; the clause that a work decision keeps its reason is superseded by
-[ADR-0016](0016-a-per-repository-decision-lane-beside-notes.md).
+[ADR-0016](0016-a-per-repository-decision-lane-beside-notes.md). The archive step it places in
+the server instructions is removed by [ADR-0019](0019-no-server-instructions.md).
 
 ## Context
 

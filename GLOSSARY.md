@@ -88,5 +88,5 @@ Note metadata that links a note to the note that replaced it: `supersedes` and `
 _Avoid_: history, provenance, links
 
 **Distilled**:
-Reduced to its worth-keeping form by the writer before storage. The server stores a note without a content gate; distillation is the writer's job, guided by the tool description and the server instructions.
+Reduced to its worth-keeping form by the writer before storage. The server stores a note without a content gate; distillation is the writer's job, guided by the tool description.
 _Avoid_: summarized, cleaned, processed
